@@ -14,6 +14,7 @@ from modules.dataset_combiner import render_dataset_combiner
 from modules.l2_grouping_lab import render_l2_grouping_lab
 from modules.l2_keyframe_lab import render_l2_keyframe_lab
 from modules.l2_manual_keyframe_curator import render_manual_keyframe_curator
+from modules.l2_supervised_pilot_lab import render_l2_supervised_pilot_lab
 
 # --- Safe Index Helper ---
 def safe_index(options, value, default=0):
@@ -548,7 +549,8 @@ modules_options = [
     "Dataset Combiner",
     "Level 2 Grouping Lab",
     "Manual Keyframe Selector",
-    "Level 2.2 Keyframe Lab"
+    "Level 2.2 Keyframe Lab",
+    "L2.2 Supervised Pilot"
 ]
 
 if "selected_module" not in st.session_state or st.session_state["selected_module"] not in modules_options:
@@ -577,7 +579,8 @@ if selected_module not in (
     "Dataset Combiner",
     "Level 2 Grouping Lab",
     "Manual Keyframe Selector",
-    "Level 2.2 Keyframe Lab"
+    "Level 2.2 Keyframe Lab",
+    "L2.2 Supervised Pilot"
 ):
     st.sidebar.markdown("<h4 style='color: #ffffff; margin-top: 20px; margin-bottom: 0px;'>OCR Model Tuning</h4>", unsafe_allow_html=True)
     model_mode_options = ["PP-OCRv3 Det Only", "PP-OCRv4 Det Only", "Compare Both Side-by-Side"]
@@ -833,5 +836,7 @@ elif selected_module == "Manual Keyframe Selector":
     render_manual_keyframe_curator()
 elif selected_module == "Level 2.2 Keyframe Lab":
     render_l2_keyframe_lab()
+elif selected_module == "L2.2 Supervised Pilot":
+    render_l2_supervised_pilot_lab()
 
 
