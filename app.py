@@ -547,10 +547,10 @@ modules_options = [
     "Batch Dataset Generator",
     "L1 Inference",
     "Dataset Combiner",
-    "Level 2 Grouping Lab",
     "Manual Keyframe Selector",
-    "Level 2.2 Keyframe Lab",
-    "L2.2 Supervised Pilot"
+    "Level 2 Grouping Lab (Legacy)",
+    "Level 2.2 Keyframe Lab (Legacy)",
+    "L2.2 Supervised Pilot (Legacy)"
 ]
 
 if "selected_module" not in st.session_state or st.session_state["selected_module"] not in modules_options:
@@ -577,10 +577,10 @@ if selected_module not in (
     "Batch Dataset Generator",
     "L1 Inference",
     "Dataset Combiner",
-    "Level 2 Grouping Lab",
     "Manual Keyframe Selector",
-    "Level 2.2 Keyframe Lab",
-    "L2.2 Supervised Pilot"
+    "Level 2 Grouping Lab (Legacy)",
+    "Level 2.2 Keyframe Lab (Legacy)",
+    "L2.2 Supervised Pilot (Legacy)"
 ):
     st.sidebar.markdown("<h4 style='color: #ffffff; margin-top: 20px; margin-bottom: 0px;'>OCR Model Tuning</h4>", unsafe_allow_html=True)
     model_mode_options = ["PP-OCRv3 Det Only", "PP-OCRv4 Det Only", "Compare Both Side-by-Side"]
@@ -830,13 +830,13 @@ elif selected_module == "L1 Inference":
     render_l1_inference()
 elif selected_module == "Dataset Combiner":
     render_dataset_combiner()
-elif selected_module == "Level 2 Grouping Lab":
-    render_l2_grouping_lab()
 elif selected_module == "Manual Keyframe Selector":
     render_manual_keyframe_curator()
-elif selected_module == "Level 2.2 Keyframe Lab":
+elif selected_module == "Level 2 Grouping Lab (Legacy)":
+    render_l2_grouping_lab()
+elif selected_module == "Level 2.2 Keyframe Lab (Legacy)":
     render_l2_keyframe_lab()
-elif selected_module == "L2.2 Supervised Pilot":
+elif selected_module == "L2.2 Supervised Pilot (Legacy)":
     render_l2_supervised_pilot_lab()
 
 

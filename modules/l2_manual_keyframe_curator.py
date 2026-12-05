@@ -162,12 +162,27 @@ def create_curated_keyframe_zip(
 
 def render_manual_keyframe_curator():
     """
-    Renders the Level 2.2 Manual Keyframe Selector and Diagnostic Gap Studio.
-    Provides fast single-click tagging for strictly two roles:
-    1. 'final' : The culmination / terminal keyframe of the pedagogical group (exactly 1 per group).
-    2. 'state' : Intermediate milestone keyframe(s) within the group (0 or more per group).
+    Renders the Level 2 Manual Keyframe Curator.
+    Defaults to the new Main Ungrouped L1 Curation workflow; preserves the
+    Legacy Grouped L2.1 Curation workflow for historical research.
     """
-    st.markdown("### Manual Keyframe Selector & Human Ground Truth Curator")
+    curation_mode = st.radio(
+        "Level 2 Curation Mode",
+        [
+            "Main Level 2: Ungrouped L1 Curation (Default)",
+            "Legacy Research: Grouped L2.1 Curation",
+        ],
+        index=0,
+        horizontal=True,
+        key="l2_curator_workflow_mode",
+    )
+
+    if curation_mode.startswith("Main Level 2"):
+        from modules.l2_ungrouped_curator import render_ungrouped_keyframe_curator
+        render_ungrouped_keyframe_curator()
+        return
+
+    st.markdown("### Manual Keyframe Selector & Human Ground Truth Curator (Legacy Grouped)")
     st.write(
         "Human curation module for **Level 2.2 Keyframes**. Consumes temporal groups produced by **Level 2.1** "
         "and enables rapid single-click tagging into strictly two fundamental roles: **`🏆 Final`** (culmination keyframe) "
@@ -1087,3 +1102,119 @@ def render_keyframe_showcase_and_export(
                             unsafe_allow_html=True
                         )
                         st.caption(f"`{fn}` | Group {gt_dict[fn].get('group_id')} | {gt_dict[fn].get('timestamp_str', '')}")
+
+    st.markdown("---")
+    st.markdown("#### 📥 Export Supervised Training Dataset (.csv for Colab GRU / LSTM / XGBoost)")
+    st.caption(
+        "Converts manually curated keyframes (`Background=0`, `State=1`, `Final=2`) and Level 2.1 groups into "
+        "the 85-column feature CSV expected by `model_training/layer_2/l2_gru_lstm_xgboost_training.ipynb`."
+    )
+
+    exp_scope = st.radio(
+        "Dataset Scope",
+        ["Current Session Only", "All Annotated Sessions (Combined CSV)"],
+        horizontal=True,
+        key=f"l2_ds_scope_{session_name}",
+    )
+
+    if st.button("⚙️ Extract Training Dataset (.csv)", type="primary", key=f"btn_export_l2_csv_{session_name}"):
+        from pathlib import Path
+        from modules.l2.feature_extractor import load_cached_features
+        from modules.l2.quality_cache import load_or_compute_quality_cache, resolve_candidate_image_dir
+        from modules.l2_supervised_pilot_lab import _extract_session_features
+
+        def _infer_domain(sname: str) -> str:
+            low = sname.lower()
+            if "slide" in low or "deck" in low or "ppt" in low:
+                return "Slides"
+            if "matrix" in low or "linalg" in low or "linear_algebra" in low:
+                return "LinAlg_Matrix"
+            if "math" in low or "calc" in low or "rate" in low or "trig" in low:
+                return "Math"
+            if "cod" in low or "python" in low or "cpp" in low or "java" in low or "streamlit" in low:
+                return "Coding"
+            return "Other"
+
+        sessions_root = Path(session_path).parent
+        if exp_scope == "Current Session Only":
+            target_sessions = [session_name]
+        else:
+            target_sessions = sorted(
+                p.name for p in sessions_root.iterdir()
+                if p.is_dir() and (p / "level2" / "l2_2_ground_truth.csv").exists()
+            )
+
+        all_dfs = []
+        with st.spinner(f"Extracting Level 2 features for {len(target_sessions)} session(s)..."):
+            for sname in target_sessions:
+                sdir = sessions_root / sname
+                l2_dir = sdir / "level2"
+                gr_file = l2_dir / "grouping_runs.json"
+                gt_file = l2_dir / "l2_2_ground_truth.csv"
+                if not gr_file.exists() or not gt_file.exists():
+                    continue
+                gr_data = json.loads(gr_file.read_text(encoding="utf-8"))
+                part = gr_data.get("approach_a2") or next(
+                    (v for v in gr_data.values() if isinstance(v, dict) and "groups" in v),
+                    {},
+                )
+                groups = part.get("groups", [])
+                if not groups:
+                    continue
+                cached_data = load_cached_features(str(sdir))
+                vit_path = l2_dir / "vit_embeddings.npz"
+                vit_dict = {}
+                if vit_path.exists():
+                    npz = np.load(vit_path)
+                    vit_dict = {k: npz[k].astype(np.float32) for k in npz.files}
+                c_dir = resolve_candidate_image_dir(str(sdir))
+                q_map = load_or_compute_quality_cache(str(sdir), c_dir) if c_dir else {}
+                df_s, _ = _extract_session_features(sname, groups, cached_data, vit_dict, q_map)
+
+                gt_df = pd.read_csv(gt_file)
+                if "partition_name" in gt_df.columns:
+                    a2_m = gt_df["partition_name"].astype(str).str.startswith("A2")
+                    if a2_m.any():
+                        gt_df = gt_df[a2_m]
+                if "is_keyframe" in gt_df.columns:
+                    gt_df = gt_df[pd.to_numeric(gt_df["is_keyframe"], errors="coerce").fillna(1).astype(int) == 1]
+                role_map = {
+                    (int(r["group_id"]), str(r["frame_filename"]).strip()): (
+                        "final" if str(r.get("role_type", "state")).strip().lower() == "final" else "state"
+                    )
+                    for _, r in gt_df.iterrows()
+                }
+                roles = [role_map.get((int(r["group_id"]), str(r["filename"])), "background") for _, r in df_s.iterrows()]
+                y_3cls = [2 if rl == "final" else (1 if rl == "state" else 0) for rl in roles]
+                y_bin = [1 if y > 0 else 0 for y in y_3cls]
+                df_s.insert(1, "session", sname)
+                df_s.insert(2, "domain", _infer_domain(sname))
+                df_s.insert(10, "role_type", roles)
+                df_s.insert(11, "y_bin", y_bin)
+                df_s.insert(12, "y_3cls", y_3cls)
+                all_dfs.append(df_s)
+
+        if not all_dfs:
+            st.error("No valid Level 2 sessions found with `grouping_runs.json` and `l2_2_ground_truth.csv`.")
+        else:
+            df_out = pd.concat(all_dfs, axis=0, ignore_index=True)
+            st.session_state[f"l2_exported_csv_{session_name}"] = df_out.to_csv(index=False).encode("utf-8")
+            st.session_state[f"l2_exported_meta_{session_name}"] = (
+                len(df_out),
+                len(target_sessions),
+                int((df_out["y_3cls"] == 0).sum()),
+                int((df_out["y_3cls"] == 1).sum()),
+                int((df_out["y_3cls"] == 2).sum()),
+            )
+
+    if f"l2_exported_csv_{session_name}" in st.session_state:
+        n_rows, n_sess, n_bg, n_st, n_fn = st.session_state[f"l2_exported_meta_{session_name}"]
+        st.success(f"Ready: **{n_rows} frames** across **{n_sess} session(s)** (`BG={n_bg}`, `State={n_st}`, `Final={n_fn}`).")
+        dl_name = f"l2_dataset_{session_name}.csv" if exp_scope == "Current Session Only" else "l2_dataset_combined.csv"
+        st.download_button(
+            label=f"⬇️ Download {dl_name}",
+            data=st.session_state[f"l2_exported_csv_{session_name}"],
+            file_name=dl_name,
+            mime="text/csv",
+            key=f"dl_l2_csv_{session_name}",
+        )
