@@ -185,68 +185,15 @@ def render_l1_inference():
     st.markdown("#### Select Input Source")
     input_source = st.radio(
         "Choose how to load frames for batch inference",
-        ["Select Existing Batch Crop Session", "Upload New Sequential Frames", "Load from Local Folder Path"],
+        ["Upload New Sequential Frames", "Load from Local Folder Path"],
         horizontal=True
     )
 
     image_paths = []
     target_session_name = ""
     target_engine = "PP-OCRv3"
-    save_mode = "Update Current Session in-place"
-    
-    if input_source == "Select Existing Batch Crop Session":
-        sessions_root = "sessions"
-        if not os.path.exists(sessions_root) or not os.path.isdir(sessions_root):
-            st.info("No batch sessions found. Please run batch cropping first or upload frames directly.")
-            return
-            
-        session_dirs = sorted([d for d in os.listdir(sessions_root) if os.path.isdir(os.path.join(sessions_root, d))], reverse=True)
-        if not session_dirs:
-            st.info("No batch sessions found. Please run batch cropping first or upload frames directly.")
-            return
-            
-        col_s1, col_s2 = st.columns(2)
-        with col_s1:
-            selected_session = st.selectbox("Select Session", session_dirs, key="l1_sess_cand")
-        with col_s2:
-            session_path = os.path.join(sessions_root, selected_session)
-            available_engines = []
-            if os.path.exists(os.path.join(session_path, "v3_crops")):
-                available_engines.append("PP-OCRv3")
-            if os.path.exists(os.path.join(session_path, "v4_crops")):
-                available_engines.append("PP-OCRv4")
-            if not available_engines:
-                available_engines = ["PP-OCRv3"]
-            selected_engine = st.radio("Select Crop Source Engine", available_engines, horizontal=True, key="l1_eng_cand")
-            
-        save_mode = st.radio(
-            "Candidate Selector Session Target:",
-            ["Update Current Session in-place", "Branch into New Session (<session>_l1_curated)"],
-            horizontal=True,
-            key="l1_save_mode_choice"
-        )
-        if save_mode == "Branch into New Session (<session>_l1_curated)":
-            target_session_name = f"{selected_session}_l1_curated"
-        else:
-            target_session_name = selected_session
-            
-        target_engine = selected_engine
-        crop_dir_name = "v3_crops" if selected_engine == "PP-OCRv3" else "v4_crops"
-        session_crop_dir = os.path.join(session_path, crop_dir_name)
-        
-        if not os.path.exists(session_crop_dir) or not os.path.isdir(session_crop_dir):
-            st.warning(f"No cropped images found for engine {selected_engine} in session `{selected_session}`.")
-            return
-            
-        cropped_files = sorted([f for f in os.listdir(session_crop_dir) if f.lower().endswith(('.png', '.jpg', '.jpeg'))])
-        if not cropped_files:
-            st.warning("No crop frames found in this session.")
-            return
-            
-        image_paths = [os.path.join(session_crop_dir, f) for f in cropped_files]
-        st.success(f"Ready to process **{len(image_paths)}** frames from session: `{selected_session}` ({selected_engine}) -> Target: `{target_session_name}`")
 
-    elif input_source == "Upload New Sequential Frames":
+    if input_source == "Upload New Sequential Frames":
         col_up1, col_up2 = st.columns([2, 1])
         with col_up1:
             uploaded_files = st.file_uploader(
@@ -293,12 +240,10 @@ def render_l1_inference():
         image_paths = [os.path.join(local_folder_path, f) for f in detected_files]
         st.success(f"Found **{len(image_paths)}** frames in local folder -> Target Session: `{target_session_name}`")
 
-    # Define target session structure
+    # Define target session structure (full frames only, no crop directories)
     target_session_dir = os.path.join("sessions", target_session_name)
-    crop_sub_name = "v3_crops" if target_engine == "PP-OCRv3" else "v4_crops"
     cand_sub_name = "v3_candidate_frames" if target_engine == "PP-OCRv3" else "v4_candidate_frames"
     
-    target_crop_dir = os.path.join(target_session_dir, crop_sub_name)
     target_cand_dir = os.path.join(target_session_dir, cand_sub_name)
     target_orig_dir = os.path.join(target_session_dir, "original_frames")
     target_identical_dir = os.path.join(target_session_dir, "identical_frames")
@@ -312,30 +257,17 @@ def render_l1_inference():
             return
             
         # Ensure session directory layout
-        os.makedirs(target_crop_dir, exist_ok=True)
         os.makedirs(target_orig_dir, exist_ok=True)
         clean_directory(target_cand_dir)
         clean_directory(target_identical_dir)
         
-        # Persist source frames if uploaded or local folder
-        if input_source in ("Upload New Sequential Frames", "Load from Local Folder Path"):
-            persisted_paths = []
-            for f_item in image_paths:
-                f_name = f_item.name if not isinstance(f_item, str) else os.path.basename(f_item)
-                save_frame_to_dir(f_item, target_crop_dir, f_name)
-                save_frame_to_dir(f_item, target_orig_dir, f_name)
-                persisted_paths.append(os.path.join(target_crop_dir, f_name))
-            image_paths = persisted_paths
-        elif input_source == "Select Existing Batch Crop Session" and save_mode == "Branch into New Session (<session>_l1_curated)":
-            for f_p in image_paths:
-                f_name = os.path.basename(f_p)
-                shutil.copy2(f_p, os.path.join(target_crop_dir, f_name))
-            src_orig = os.path.join(session_path, "original_frames")
-            if os.path.exists(src_orig):
-                for f in os.listdir(src_orig):
-                    s_file = os.path.join(src_orig, f)
-                    if os.path.isfile(s_file):
-                        shutil.copy2(s_file, os.path.join(target_orig_dir, f))
+        # Persist full source frames into original_frames/
+        persisted_paths = []
+        for f_item in image_paths:
+            f_name = f_item.name if not isinstance(f_item, str) else os.path.basename(f_item)
+            save_frame_to_dir(f_item, target_orig_dir, f_name)
+            persisted_paths.append(os.path.join(target_orig_dir, f_name))
+        image_paths = persisted_paths
         
         # Build features config from st.session_state
         config = PairwiseFeatureConfig(

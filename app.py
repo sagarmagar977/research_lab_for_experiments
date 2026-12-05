@@ -4,9 +4,6 @@ import numpy as np
 import cv2
 import streamlit as st
 from PIL import Image
-from modules.detection import load_detection_engines
-from modules.single_cropper import render_single_cropper_tab
-from modules.batch_manager import render_batch_session_manager
 from modules.candidate_selector import render_candidate_selector
 from modules.pairwise_feature_lab import render_pairwise_feature_lab
 from modules.batch_dataset_generator import render_batch_dataset_generator
@@ -26,7 +23,7 @@ def safe_index(options, value, default=0):
 # --- Persistent Settings Support ---
 SETTINGS_FILE = "user_settings.json"
 DEFAULT_SETTINGS = {
-    "selected_module": "Single Frame Cropper",
+    "selected_module": "L1 Inference",
     "model_mode": "Compare Both Side-by-Side",
     "use_english_ocr": False,
     "preprocess_mode": "Original (RGB)",
@@ -540,8 +537,6 @@ if "_redirect_module" in st.session_state:
 
 st.sidebar.markdown("<h2 style='color: #ffffff; margin-bottom: 0px;'>Lab Module Selector</h2>", unsafe_allow_html=True)
 modules_options = [
-    "Single Frame Cropper",
-    "Batch Crop Manager",
     "Candidate Frame Selector",
     "Pairwise Feature Vector Lab",
     "Batch Dataset Generator",
@@ -759,7 +754,7 @@ PAIRWISE_KEYS = {
 }
 
 current_settings = {
-    "selected_module": st.session_state.get("selected_module", "Single Frame Cropper"),
+    "selected_module": st.session_state.get("selected_module", "L1 Inference"),
     "ocr_module_settings": {},
     "pairwise_lab_settings": {}
 }
@@ -778,13 +773,7 @@ try:
 except Exception:
     pass
 
-# --- Load Detection Engines (if single frame or batch processes are run) ---
-use_eng = st.session_state.get("use_english_ocr", False)
-try:
-    engine_v3, engine_v4 = load_detection_engines(use_eng)
-except Exception as e:
-    st.error(f"Failed to load OCR Engines: {str(e)}")
-    st.stop()
+# Cropping detection engines removed from active startup workflow.
 
 # --- Main Workspace Header ---
 st.markdown("<h1 class='main-title'>MY RESEARCH LAB FOR EXPERIMENTS</h1>", unsafe_allow_html=True)
@@ -815,11 +804,7 @@ for idx, name in enumerate(modules_list):
         )
 
 # Route to respective modules
-if selected_module == "Single Frame Cropper":
-    render_single_cropper_tab(engine_v3, engine_v4)
-elif selected_module == "Batch Crop Manager":
-    render_batch_session_manager(engine_v3, engine_v4)
-elif selected_module == "Candidate Frame Selector":
+if selected_module == "Candidate Frame Selector":
     render_candidate_selector()
 elif selected_module == "Pairwise Feature Vector Lab":
     render_pairwise_feature_lab()

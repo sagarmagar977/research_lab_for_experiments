@@ -88,6 +88,30 @@ class TestUngroupedLevel2(unittest.TestCase):
         self.assertFalse(meta["is_fully_reviewed"])
         self.assertEqual(meta["domain_type"], "Coding demonstrations")
 
+    def test_no_cropping_fallback_or_active_refs(self):
+        from modules.l2.quality_cache import resolve_candidate_image_dir
+
+        crop_only = os.path.join(self.sessions_root, "crop_only_sess")
+        os.makedirs(os.path.join(crop_only, "v3_crops"), exist_ok=True)
+        with open(os.path.join(crop_only, "v3_crops", "c1.jpg"), "wb") as f:
+            f.write(b"\xff\xd8\xff\xe0")
+
+        with self.assertRaises(FileNotFoundError):
+            resolve_candidate_image_dir(crop_only)
+        self.assertEqual(load_ungrouped_candidate_frames(crop_only), [])
+        self.assertNotIn("crop_only_sess", list_l1_candidate_sessions(self.sessions_root))
+
+        root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+        with open(os.path.join(root, "app.py"), "r", encoding="utf-8") as f:
+            app_src = f.read()
+        for forbidden in ("single_cropper", "batch_manager", "load_detection_engines", "Single Frame Cropper", "Batch Crop Manager"):
+            self.assertNotIn(forbidden, app_src)
+
+        with open(os.path.join(root, "modules", "l1_inference.py"), "r", encoding="utf-8") as f:
+            l1_src = f.read()
+        self.assertNotIn("v3_crops", l1_src)
+        self.assertNotIn("v4_crops", l1_src)
+
 
 if __name__ == "__main__":
     unittest.main()

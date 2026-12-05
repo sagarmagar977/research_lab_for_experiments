@@ -9,7 +9,7 @@ def resolve_candidate_image_dir(session_dir: str) -> str:
     Deterministically resolves candidate frames directory for a given session.
     Checks standard candidate subdirectories in order of priority.
     """
-    candidates = ["v3_candidate_frames", "v4_candidate_frames", "selected_frames", "v3_crops", "v4_crops"]
+    candidates = ["v3_candidate_frames", "v4_candidate_frames", "selected_frames"]
     for sub in candidates:
         p = os.path.join(session_dir, sub)
         if os.path.isdir(p):

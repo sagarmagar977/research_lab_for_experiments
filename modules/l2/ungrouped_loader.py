@@ -89,7 +89,10 @@ def list_l1_candidate_sessions(sessions_root: str) -> List[str]:
         session_dir = os.path.join(sessions_root, entry)
         if not os.path.isdir(session_dir):
             continue
-        cand_dir = resolve_candidate_image_dir(session_dir)
+        try:
+            cand_dir = resolve_candidate_image_dir(session_dir)
+        except FileNotFoundError:
+            continue
         if cand_dir and os.path.isdir(cand_dir):
             has_img = any(
                 f.lower().endswith(VALID_IMAGE_EXTS)
@@ -113,7 +116,10 @@ def load_ungrouped_candidate_frames(session_dir: str, session_id: Optional[str] 
     if not os.path.isdir(session_dir):
         return []
 
-    cand_dir = resolve_candidate_image_dir(session_dir)
+    try:
+        cand_dir = resolve_candidate_image_dir(session_dir)
+    except FileNotFoundError:
+        return []
     if not cand_dir or not os.path.isdir(cand_dir):
         return []
 
