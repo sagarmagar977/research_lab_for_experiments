@@ -180,7 +180,7 @@ def sync_keyframe_role_folders(session_path: str, frames: List[Dict], gt_map: Di
 
     frame_lookup = {f["frame_filename"]: f["img_path"] for f in frames}
     expected_final = {fn for fn, ann in gt_map.items() if ann.get("role_type") == "final"}
-    expected_state = {fn for fn, ann in gt_map.items() if ann.get("role_type") == "state"}
+    expected_state = {fn for fn, ann in gt_map.items() if ann.get("role_type") in ("state", "final")}
 
     for target_dir, expected in ((final_dir, expected_final), (state_dir, expected_state)):
         for existing in os.listdir(target_dir):
@@ -270,20 +270,6 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
     except Exception:
         pass
 
-    # Summary metrics
-    n_total = len(frames)
-    n_final = sum(1 for v in gt_map.values() if v.get("role_type") == "final")
-    n_state = sum(1 for v in gt_map.values() if v.get("role_type") == "state")
-    n_bg = sum(1 for v in gt_map.values() if v.get("role_type") == "background")
-    n_unannotated = n_total - len(gt_map)
-
-    m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("L1 Candidates", n_total)
-    m2.metric("Final (F)", n_final)
-    m3.metric("State (S)", n_state)
-    m4.metric("Background (U)", n_bg)
-    m5.metric("Unannotated", n_unannotated)
-
     # Sync folders on load if annotations exist
     if gt_map:
         sync_keyframe_role_folders(session_path, frames, gt_map)
@@ -303,13 +289,25 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         )
         is_l21 = stage_tab.startswith("Level 2.1")
 
+    # Stage-specific summary metrics
+    n_total = len(frames)
+    n_final = sum(1 for v in gt_map.values() if v.get("role_type") == "final")
+    n_state = sum(1 for v in gt_map.values() if v.get("role_type") == "state")
+    n_l21_state = n_final + n_state
+
     if is_l21:
-        st.info(
-            "**Level 2.1 (State-Frame Selector):** Input = all L1 candidate frames. "
-            "Existing `Final` frames are automatically included as `State` frames without modifying their underlying `Final` label."
-        )
+        m1, m2, m3 = st.columns(3)
+        m1.metric("L1 Candidates", n_total)
+        m2.metric("State Frames", n_l21_state)
+        m3.metric("Unmarked", n_total - n_l21_state)
+    else:
+        m1, m2, m3 = st.columns(3)
+        m1.metric("L2.1 State Frames", n_l21_state)
+        m2.metric("Final Keyframes", n_final)
+        m3.metric("Not Final", n_state)
+
+    if is_l21:
         stage_frames = frames
-        n_l21_state = n_final + n_state
         n_l21_non = n_total - n_l21_state
         vf1, vf2, vf3 = st.columns(3)
         view_key = f"l21_view_{chosen_session}"
@@ -462,23 +460,26 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         for col, item in zip(cols, row_items):
             fname = item["frame_filename"]
             role = gt_map.get(fname, {}).get("role_type", "unannotated")
-            border_color = {"final": "#10b981", "state": "#f59e0b", "background": "#4b5563"}.get(role, "#2b2f36")
-            glow = {
-                "final": "0 0 14px rgba(16, 185, 129, 0.45)",
-                "state": "0 0 14px rgba(245, 158, 11, 0.45)",
-            }.get(role, "none")
 
-            if role == "final":
-                pill_html = "<span style='background:#10b981;color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;'>🏆 FINAL KEYFRAME</span>"
-            elif role == "state":
-                pill_html = "<span style='background:#f59e0b;color:#111;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;'>📌 STATE KEYFRAME</span>"
-            elif role == "background":
-                pill_html = "<span style='color:#9ca3af;font-size:11px;'>Background</span>"
+            if is_l21:
+                is_selected = role in ("state", "final")
+                border_color = "#f59e0b" if is_selected else "#2b2f36"
+                glow = "0 0 14px rgba(245, 158, 11, 0.45)" if is_selected else "none"
+                if is_selected:
+                    pill_html = "<span style='background:#f59e0b;color:#111;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;'>📌 STATE FRAME</span>"
+                else:
+                    pill_html = "<span style='color:#9ca3af;font-size:11px;'>Unmarked</span>"
             else:
-                pill_html = "<span style='color:#9ca3af;font-size:11px;'>Unmarked</span>"
+                is_selected = (role == "final")
+                border_color = "#10b981" if is_selected else "#2b2f36"
+                glow = "0 0 14px rgba(16, 185, 129, 0.45)" if is_selected else "none"
+                if is_selected:
+                    pill_html = "<span style='background:#10b981;color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;'>🏆 FINAL KEYFRAME</span>"
+                else:
+                    pill_html = "<span style='color:#9ca3af;font-size:11px;'>Unmarked</span>"
 
             with col:
-                thumb = _get_image_b64(item["img_path"], max_dim=480)
+                thumb = _get_image_b64(item["img_path"], max_dim=None)
                 img_html = f"<img src='{thumb}' style='width:100%;display:block;border-radius:4px;margin-top:6px;'/>" if thumb else ""
                 st.markdown(
                     f"<div style='border:2px solid {border_color};box-shadow:{glow};"
@@ -524,26 +525,36 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
 
     # Bottom Pagination Bar (Prev | Page | Next)
     st.markdown("---")
+    sel_key = f"ug_page_bot_sel_{chosen_session}_{'21' if is_l21 else '22'}"
+    if sel_key not in st.session_state or st.session_state[sel_key] not in range(1, total_pages + 1):
+        st.session_state[sel_key] = page_num
+
+    def _go_prev():
+        new_p = max(1, st.session_state[page_state_key] - 1)
+        st.session_state[page_state_key] = new_p
+        st.session_state[sel_key] = new_p
+
+    def _go_next():
+        new_p = min(total_pages, st.session_state[page_state_key] + 1)
+        st.session_state[page_state_key] = new_p
+        st.session_state[sel_key] = new_p
+
+    def _on_sel_page():
+        st.session_state[page_state_key] = int(st.session_state[sel_key])
+
     _, p_prev, p_sel, p_next, _ = st.columns([2, 1, 1.2, 1, 2])
     with p_prev:
-        if st.button("Prev", key="ug_page_prev", use_container_width=True, disabled=(page_num <= 1)):
-            st.session_state[page_state_key] = max(1, page_num - 1)
-            st.rerun()
+        st.button("Prev", key=f"ug_page_prev_{sel_key}", use_container_width=True, disabled=(page_num <= 1), on_click=_go_prev)
     with p_sel:
-        sel_p = st.selectbox(
+        st.selectbox(
             "Page",
             list(range(1, total_pages + 1)),
-            index=min(page_num - 1, total_pages - 1),
-            key="ug_page_bot_sel",
+            key=sel_key,
             label_visibility="collapsed",
+            on_change=_on_sel_page,
         )
-        if sel_p != page_num:
-            st.session_state[page_state_key] = sel_p
-            st.rerun()
     with p_next:
-        if st.button("Next", key="ug_page_next", use_container_width=True, disabled=(page_num >= total_pages)):
-            st.session_state[page_state_key] = min(total_pages, page_num + 1)
-            st.rerun()
+        st.button("Next", key=f"ug_page_next_{sel_key}", use_container_width=True, disabled=(page_num >= total_pages), on_click=_go_next)
 
     # Export section
     st.markdown("---")
