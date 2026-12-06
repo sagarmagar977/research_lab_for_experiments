@@ -109,13 +109,16 @@ def render_candidate_selector():
     
     os.makedirs(cand_dir, exist_ok=True)
     
-    if not os.path.exists(crop_dir) or not os.path.isdir(crop_dir):
-        st.warning(f"No cropped images found for engine {selected_engine} in this session.")
+    # Prefer full original_frames/ when crop directories are absent
+    source_dir = orig_dir if has_orig else (crop_dir if os.path.isdir(crop_dir) else cand_dir)
+    if not os.path.exists(source_dir) or not os.path.isdir(source_dir):
+        st.warning(f"No source frames found in `original_frames/` or `{cand_dir_name}` for this session.")
         return
-        
+
+    crop_dir = source_dir
     cropped_files = sorted([f for f in os.listdir(crop_dir) if f.lower().endswith(('.png', '.jpg', '.jpeg'))])
     if not cropped_files:
-        st.warning("No crops available to select candidates from.")
+        st.warning("No frames available to select candidates from.")
         return
         
     candidate_files = set([f for f in os.listdir(cand_dir) if f.lower().endswith(('.png', '.jpg', '.jpeg'))])

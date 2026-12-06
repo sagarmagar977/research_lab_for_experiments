@@ -366,7 +366,7 @@ def render_l1_inference():
             })
             
             # Assign prediction to the second frame (Frame B)
-            src_frame_b = os.path.join(target_crop_dir, frame_b_name)
+            src_frame_b = os.path.join(target_orig_dir, frame_b_name)
             if pred == 1:
                 save_frame_to_dir(src_frame_b, target_cand_dir, frame_b_name)
                 results.append({
@@ -398,7 +398,7 @@ def render_l1_inference():
         }
         st.session_state["l1_target_session_name"] = target_session_name
         st.session_state["l1_target_engine"] = target_engine
-        st.session_state["l1_target_crop_dir"] = target_crop_dir
+        st.session_state["l1_target_crop_dir"] = target_orig_dir
         st.session_state["l1_target_cand_dir"] = target_cand_dir
         st.session_state["l1_target_orig_dir"] = target_orig_dir
         st.session_state["l1_target_identical_dir"] = target_identical_dir

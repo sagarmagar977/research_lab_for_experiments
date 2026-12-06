@@ -542,10 +542,8 @@ modules_options = [
     "Batch Dataset Generator",
     "L1 Inference",
     "Dataset Combiner",
-    "Manual Keyframe Selector",
-    "Level 2 Grouping Lab (Legacy)",
-    "Level 2.2 Keyframe Lab (Legacy)",
-    "L2.2 Supervised Pilot (Legacy)"
+    "Level 2.1 State Selector",
+    "Level 2.2 Final Selector"
 ]
 
 if "selected_module" not in st.session_state or st.session_state["selected_module"] not in modules_options:
@@ -568,11 +566,13 @@ print(f"[NAV DEBUG] Render module: '{selected_module}'", flush=True)
 
 # --- Dynamic Sidebar Rendering Based on Selected Module ---
 if selected_module not in (
+    "Candidate Frame Selector",
     "Pairwise Feature Vector Lab",
     "Batch Dataset Generator",
     "L1 Inference",
     "Dataset Combiner",
-    "Manual Keyframe Selector",
+    "Level 2.1 State Selector",
+    "Level 2.2 Final Selector",
     "Level 2 Grouping Lab (Legacy)",
     "Level 2.2 Keyframe Lab (Legacy)",
     "L2.2 Supervised Pilot (Legacy)"
@@ -815,13 +815,11 @@ elif selected_module == "L1 Inference":
     render_l1_inference()
 elif selected_module == "Dataset Combiner":
     render_dataset_combiner()
-elif selected_module == "Manual Keyframe Selector":
-    render_manual_keyframe_curator()
-elif selected_module == "Level 2 Grouping Lab (Legacy)":
-    render_l2_grouping_lab()
-elif selected_module == "Level 2.2 Keyframe Lab (Legacy)":
-    render_l2_keyframe_lab()
-elif selected_module == "L2.2 Supervised Pilot (Legacy)":
-    render_l2_supervised_pilot_lab()
+elif selected_module == "Level 2.1 State Selector":
+    from modules.l2_ungrouped_curator import render_ungrouped_keyframe_curator
+    render_ungrouped_keyframe_curator(forced_stage="2.1")
+elif selected_module == "Level 2.2 Final Selector":
+    from modules.l2_ungrouped_curator import render_ungrouped_keyframe_curator
+    render_ungrouped_keyframe_curator(forced_stage="2.2")
 
 

@@ -19,3 +19,5 @@ user_settings.json
 *.csv
 testing/
 .antigravity/
+scratch/
+*.pt

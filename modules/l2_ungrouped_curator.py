@@ -9,6 +9,7 @@ import datetime
 import io
 import json
 import os
+import shutil
 import zipfile
 from typing import Dict, List, Optional
 
@@ -84,11 +85,16 @@ def save_ungrouped_curation_meta(session_path: str, domain_type: str, is_fully_r
 def load_ungrouped_ground_truth(session_path: str) -> Dict[str, Dict]:
     """
     Load ungrouped human annotations keyed by `frame_filename`.
+    Falls back to legacy `l2_2_ground_truth.csv` if `l2_2_ungrouped_ground_truth.csv`
+    does not exist yet, so previously curated sessions appear automatically.
     Unannotated frames are NOT present in the returned dict (never auto-labeled as Background).
     """
     csv_path = get_ungrouped_gt_csv_path(session_path)
     if not os.path.isfile(csv_path):
-        return {}
+        legacy_path = os.path.join(session_path, "level2", "l2_2_ground_truth.csv")
+        if not os.path.isfile(legacy_path):
+            return {}
+        csv_path = legacy_path
     try:
         df = pd.read_csv(csv_path)
         out: Dict[str, Dict] = {}
@@ -157,7 +163,36 @@ def save_ungrouped_ground_truth(
     df = pd.DataFrame(rows, columns=cols)
     df.to_csv(csv_path, index=False)
     save_ungrouped_curation_meta(session_path, domain_type, is_fully_reviewed)
+    sync_keyframe_role_folders(session_path, frames, gt_map)
     return csv_path
+
+
+def sync_keyframe_role_folders(session_path: str, frames: List[Dict], gt_map: Dict[str, Dict]) -> None:
+    """
+    Sync `sessions/<session>/level2/final_keyframe/` and `state_keyframe/`
+    with the currently annotated `final` and `state` frames.
+    """
+    l2_dir = os.path.join(session_path, "level2")
+    final_dir = os.path.join(l2_dir, "final_keyframe")
+    state_dir = os.path.join(l2_dir, "state_keyframe")
+    os.makedirs(final_dir, exist_ok=True)
+    os.makedirs(state_dir, exist_ok=True)
+
+    frame_lookup = {f["frame_filename"]: f["img_path"] for f in frames}
+    expected_final = {fn for fn, ann in gt_map.items() if ann.get("role_type") == "final"}
+    expected_state = {fn for fn, ann in gt_map.items() if ann.get("role_type") == "state"}
+
+    for target_dir, expected in ((final_dir, expected_final), (state_dir, expected_state)):
+        for existing in os.listdir(target_dir):
+            if existing not in expected:
+                p = os.path.join(target_dir, existing)
+                if os.path.isfile(p):
+                    os.remove(p)
+        for fn in expected:
+            src = frame_lookup.get(fn)
+            dst = os.path.join(target_dir, fn)
+            if src and os.path.isfile(src) and not os.path.isfile(dst):
+                shutil.copy2(src, dst)
 
 
 def _create_ungrouped_export_zip(
@@ -181,8 +216,13 @@ def _create_ungrouped_export_zip(
     return buf.getvalue()
 
 
-def render_ungrouped_keyframe_curator() -> None:
-    st.markdown("### Main Level 2: Ungrouped Manual Keyframe Curator")
+def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> None:
+    if forced_stage == "2.1":
+        st.markdown("### Level 2.1 — State-Frame Selector")
+    elif forced_stage == "2.2":
+        st.markdown("### Level 2.2 — Final-Keyframe Selector")
+    else:
+        st.markdown("### Main Level 2: Ungrouped Manual Keyframe Curator")
     st.caption(
         "Direct chronological curation of Level 1 candidate frames without Level 2.1 grouping. "
         "Unannotated frames remain unlabeled until explicitly marked."
@@ -220,7 +260,7 @@ def render_ungrouped_keyframe_curator() -> None:
         save_ungrouped_curation_meta(session_path, domain_type, is_fully_reviewed)
 
     gt_state_key = f"l2_ug_gt_{chosen_session}"
-    if gt_state_key not in st.session_state:
+    if gt_state_key not in st.session_state or not st.session_state[gt_state_key]:
         st.session_state[gt_state_key] = load_ungrouped_ground_truth(session_path)
     gt_map: Dict[str, Dict] = st.session_state[gt_state_key]
 
@@ -244,15 +284,104 @@ def render_ungrouped_keyframe_curator() -> None:
     m4.metric("Background (U)", n_bg)
     m5.metric("Unannotated", n_unannotated)
 
+    # Sync folders on load if annotations exist
+    if gt_map:
+        sync_keyframe_role_folders(session_path, frames, gt_map)
+
+    if forced_stage in ("2.1", "2.2"):
+        is_l21 = (forced_stage == "2.1")
+    else:
+        stage_tab = st.radio(
+            "Sequential Level 2 Stage",
+            [
+                "Level 2.1 — State-Frame Selector",
+                "Level 2.2 — Final-Keyframe Selector",
+            ],
+            index=0,
+            horizontal=True,
+            key=f"l2_stage_tab_{chosen_session}",
+        )
+        is_l21 = stage_tab.startswith("Level 2.1")
+
+    if is_l21:
+        st.info(
+            "**Level 2.1 (State-Frame Selector):** Input = all L1 candidate frames. "
+            "Existing `Final` frames are automatically included as `State` frames without modifying their underlying `Final` label."
+        )
+        stage_frames = frames
+        n_l21_state = n_final + n_state
+        n_l21_non = n_total - n_l21_state
+        vf1, vf2, vf3 = st.columns(3)
+        view_key = f"l21_view_{chosen_session}"
+        if view_key not in st.session_state:
+            st.session_state[view_key] = "All L1 Frames"
+        if vf1.button(f"All L1 Frames ({n_total})", key="l21_v_all", use_container_width=True,
+                      type="primary" if st.session_state[view_key] == "All L1 Frames" else "secondary"):
+            st.session_state[view_key] = "All L1 Frames"
+            st.rerun()
+        if vf2.button(f"L2.1 State Frames ({n_l21_state})", key="l21_v_st", use_container_width=True,
+                      type="primary" if st.session_state[view_key] == "L2.1 State Frames" else "secondary"):
+            st.session_state[view_key] = "L2.1 State Frames"
+            st.rerun()
+        if vf3.button(f"Non-State ({n_l21_non})", key="l21_v_non", use_container_width=True,
+                      type="primary" if st.session_state[view_key] == "Non-State" else "secondary"):
+            st.session_state[view_key] = "Non-State"
+            st.rerun()
+
+        active_view = st.session_state[view_key]
+        if active_view == "L2.1 State Frames":
+            filtered_frames = [f for f in stage_frames if gt_map.get(f["frame_filename"], {}).get("role_type") in ("state", "final")]
+        elif active_view == "Non-State":
+            filtered_frames = [f for f in stage_frames if gt_map.get(f["frame_filename"], {}).get("role_type") not in ("state", "final")]
+        else:
+            filtered_frames = stage_frames
+    else:
+        st.info(
+            "**Level 2.2 (Final-Keyframe Selector):** Input = only the State frames selected in Level 2.1. "
+            "Previously selected `Final` frames remain labeled `Final`."
+        )
+        stage_frames = [f for f in frames if gt_map.get(f["frame_filename"], {}).get("role_type") in ("state", "final")]
+        vf1, vf2, vf3 = st.columns(3)
+        view_key = f"l22_view_{chosen_session}"
+        if view_key not in st.session_state:
+            st.session_state[view_key] = "All L2.1 State Frames"
+        if vf1.button(f"All L2.1 State Frames ({len(stage_frames)})", key="l22_v_all", use_container_width=True,
+                      type="primary" if st.session_state[view_key] == "All L2.1 State Frames" else "secondary"):
+            st.session_state[view_key] = "All L2.1 State Frames"
+            st.rerun()
+        if vf2.button(f"Final Keyframes ({n_final})", key="l22_v_fin", use_container_width=True,
+                      type="primary" if st.session_state[view_key] == "Final Keyframes" else "secondary"):
+            st.session_state[view_key] = "Final Keyframes"
+            st.rerun()
+        if vf3.button(f"State-Only ({n_state})", key="l22_v_st", use_container_width=True,
+                      type="primary" if st.session_state[view_key] == "State-Only" else "secondary"):
+            st.session_state[view_key] = "State-Only"
+            st.rerun()
+
+        active_view = st.session_state[view_key]
+        if active_view == "Final Keyframes":
+            filtered_frames = [f for f in stage_frames if gt_map.get(f["frame_filename"], {}).get("role_type") == "final"]
+        elif active_view == "State-Only":
+            filtered_frames = [f for f in stage_frames if gt_map.get(f["frame_filename"], {}).get("role_type") == "state"]
+        else:
+            filtered_frames = stage_frames
+
+    n_filtered = len(filtered_frames)
+
     # Controls: Zoom, Page Size, Page
     c1, c2, c3 = st.columns([1, 1, 1.5])
     with c1:
         cols_per_row = st.slider("Grid Columns", min_value=2, max_value=6, value=4, key="l2_ug_cols")
     with c2:
         page_size = st.selectbox("Frames / Page", [12, 24, 48, 96], index=1, key="l2_ug_psize")
-    total_pages = max(1, (n_total + page_size - 1) // page_size)
+    total_pages = max(1, (n_filtered + page_size - 1) // page_size)
+    page_state_key = f"l2_ug_page_val_{chosen_session}"
+    if page_state_key not in st.session_state:
+        st.session_state[page_state_key] = 1
+    st.session_state[page_state_key] = max(1, min(total_pages, int(st.session_state[page_state_key])))
+    page_num = st.session_state[page_state_key]
     with c3:
-        page_num = st.number_input("Page", min_value=1, max_value=total_pages, value=1, step=1, key="l2_ug_page")
+        st.markdown(f"<div style='padding-top: 28px; font-weight: 600;'>Page {page_num} of {total_pages}</div>", unsafe_allow_html=True)
 
     def _set_role(fname: str, role: str) -> None:
         if role == "clear":
@@ -321,9 +450,11 @@ def render_ungrouped_keyframe_curator() -> None:
         st.markdown("---")
 
     # Chronological Grid
+    if not filtered_frames:
+        st.info(f"No frames in `{active_view}`.")
     start_i = (page_num - 1) * page_size
-    end_i = min(n_total, start_i + page_size)
-    page_frames = frames[start_i:end_i]
+    end_i = min(n_filtered, start_i + page_size)
+    page_frames = filtered_frames[start_i:end_i]
 
     for row_start in range(0, len(page_frames), cols_per_row):
         row_items = page_frames[row_start:row_start + cols_per_row]
@@ -331,25 +462,88 @@ def render_ungrouped_keyframe_curator() -> None:
         for col, item in zip(cols, row_items):
             fname = item["frame_filename"]
             role = gt_map.get(fname, {}).get("role_type", "unannotated")
-            badge = {"final": "🟢 FINAL", "state": "🟡 STATE", "background": "⚪ BG"}.get(role, "⬜ UNLABELED")
+            border_color = {"final": "#10b981", "state": "#f59e0b", "background": "#4b5563"}.get(role, "#2b2f36")
+            glow = {
+                "final": "0 0 14px rgba(16, 185, 129, 0.45)",
+                "state": "0 0 14px rgba(245, 158, 11, 0.45)",
+            }.get(role, "none")
+
+            if role == "final":
+                pill_html = "<span style='background:#10b981;color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;'>🏆 FINAL KEYFRAME</span>"
+            elif role == "state":
+                pill_html = "<span style='background:#f59e0b;color:#111;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;'>📌 STATE KEYFRAME</span>"
+            elif role == "background":
+                pill_html = "<span style='color:#9ca3af;font-size:11px;'>Background</span>"
+            else:
+                pill_html = "<span style='color:#9ca3af;font-size:11px;'>Unmarked</span>"
+
             with col:
-                st.caption(f"#{item['chronological_idx']} | {item['timestamp_str'] or fname[:14]} | {badge}")
                 thumb = _get_image_b64(item["img_path"], max_dim=480)
-                if thumb:
-                    st.image(thumb, use_container_width=True)
-                b1, b2, b3, b4 = st.columns(4)
-                if b1.button("F", key=f"ug_f_{fname}", help="Final Keyframe"):
-                    _set_role(fname, "final")
-                    st.rerun()
-                if b2.button("S", key=f"ug_s_{fname}", help="State Keyframe"):
-                    _set_role(fname, "state")
-                    st.rerun()
-                if b3.button("U", key=f"ug_u_{fname}", help="Background"):
-                    _set_role(fname, "background")
-                    st.rerun()
-                if b4.button("🔍", key=f"ug_z_{fname}", help="Lightbox"):
-                    st.session_state[lb_key] = item["chronological_idx"]
-                    st.rerun()
+                img_html = f"<img src='{thumb}' style='width:100%;display:block;border-radius:4px;margin-top:6px;'/>" if thumb else ""
+                st.markdown(
+                    f"<div style='border:2px solid {border_color};box-shadow:{glow};"
+                    f"border-radius:8px;padding:8px;background:#111418;margin-bottom:6px;'>"
+                    f"<div>{pill_html}</div>{img_html}</div>",
+                    unsafe_allow_html=True,
+                )
+                ts_disp = item["timestamp_str"] or "--:--"
+                st.caption(f"{ts_disp} | {fname}")
+
+                if is_l21:
+                    b1, b2 = st.columns(2)
+                    if b1.button("Open", key=f"ug_z_{fname}", use_container_width=True):
+                        st.session_state[lb_key] = item["chronological_idx"]
+                        st.rerun()
+                    is_marked_l21 = role in ("state", "final")
+                    if b2.button(
+                        "Selected" if is_marked_l21 else "Mark",
+                        key=f"ug_m21_{fname}",
+                        type="primary" if is_marked_l21 else "secondary",
+                        use_container_width=True,
+                    ):
+                        if is_marked_l21:
+                            # Preserve Final label if already Final, or unmark State
+                            _set_role(fname, "clear" if role == "state" else "state")
+                        else:
+                            _set_role(fname, "state")
+                        st.rerun()
+                else:
+                    b1, b2 = st.columns(2)
+                    if b1.button("Open", key=f"ug_z_{fname}", use_container_width=True):
+                        st.session_state[lb_key] = item["chronological_idx"]
+                        st.rerun()
+                    is_marked_l22 = (role == "final")
+                    if b2.button(
+                        "Selected" if is_marked_l22 else "Mark",
+                        key=f"ug_m22_{fname}",
+                        type="primary" if is_marked_l22 else "secondary",
+                        use_container_width=True,
+                    ):
+                        _set_role(fname, "state" if is_marked_l22 else "final")
+                        st.rerun()
+
+    # Bottom Pagination Bar (Prev | Page | Next)
+    st.markdown("---")
+    _, p_prev, p_sel, p_next, _ = st.columns([2, 1, 1.2, 1, 2])
+    with p_prev:
+        if st.button("Prev", key="ug_page_prev", use_container_width=True, disabled=(page_num <= 1)):
+            st.session_state[page_state_key] = max(1, page_num - 1)
+            st.rerun()
+    with p_sel:
+        sel_p = st.selectbox(
+            "Page",
+            list(range(1, total_pages + 1)),
+            index=min(page_num - 1, total_pages - 1),
+            key="ug_page_bot_sel",
+            label_visibility="collapsed",
+        )
+        if sel_p != page_num:
+            st.session_state[page_state_key] = sel_p
+            st.rerun()
+    with p_next:
+        if st.button("Next", key="ug_page_next", use_container_width=True, disabled=(page_num >= total_pages)):
+            st.session_state[page_state_key] = min(total_pages, page_num + 1)
+            st.rerun()
 
     # Export section
     st.markdown("---")
