@@ -73,9 +73,18 @@ def render_candidate_selector():
         st.info("No active crop sessions found. Please run batch cropping first.")
         return
         
+    from modules.l2_ungrouped_curator import load_curator_ui_state, save_curator_ui_state
+    cand_ui_state = load_curator_ui_state(sessions_root)
+    if "sel_sess_cand" not in st.session_state:
+        saved_c_sess = cand_ui_state.get("cand_selected_session")
+        if saved_c_sess in session_dirs:
+            st.session_state["sel_sess_cand"] = saved_c_sess
+
     col_s1, col_s2 = st.columns(2)
     with col_s1:
         selected_session = st.selectbox("Select Session", session_dirs, key="sel_sess_cand")
+    if cand_ui_state.get("cand_selected_session") != selected_session:
+        save_curator_ui_state({"cand_selected_session": selected_session}, sessions_root)
         
     session_path = os.path.join(sessions_root, selected_session)
     available_engines = []
@@ -133,21 +142,30 @@ def render_candidate_selector():
     page_key = f"gallery_page_{selected_session}_{selected_engine}"
     cand_page_key = f"cand_page_{selected_session}_{selected_engine}"
     
+    saved_c_pages = cand_ui_state.get("cand_pages", {}) if isinstance(cand_ui_state.get("cand_pages"), dict) else {}
     if page_key not in st.session_state:
         if f"backup_{page_key}" in st.session_state:
             st.session_state[page_key] = st.session_state[f"backup_{page_key}"]
         else:
-            st.session_state[page_key] = 1
+            st.session_state[page_key] = int(saved_c_pages.get(page_key, 1))
             
     if cand_page_key not in st.session_state:
         if f"backup_{cand_page_key}" in st.session_state:
             st.session_state[cand_page_key] = st.session_state[f"backup_{cand_page_key}"]
         else:
-            st.session_state[cand_page_key] = 1
+            st.session_state[cand_page_key] = int(saved_c_pages.get(cand_page_key, 1))
             
-    # Keep backup keys in sync
+    # Keep backup keys & disk state in sync
     st.session_state[f"backup_{page_key}"] = st.session_state[page_key]
     st.session_state[f"backup_{cand_page_key}"] = st.session_state[cand_page_key]
+    if (
+        saved_c_pages.get(page_key) != st.session_state[page_key]
+        or saved_c_pages.get(cand_page_key) != st.session_state[cand_page_key]
+    ):
+        save_curator_ui_state(
+            {"cand_pages": {page_key: int(st.session_state[page_key]), cand_page_key: int(st.session_state[cand_page_key])}},
+            sessions_root,
+        )
     
     # --- Full Preview / Lightbox Mode ---
     if selected_inspect and selected_inspect in cropped_files:

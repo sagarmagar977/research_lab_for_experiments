@@ -31,6 +31,36 @@ DOMAIN_TYPES = [
 
 UNGROUPED_GT_FILENAME = "l2_2_ungrouped_ground_truth.csv"
 UNGROUPED_META_FILENAME = "ungrouped_curation_meta.json"
+UI_STATE_FILENAME = ".l2_ui_state.json"
+
+
+def load_curator_ui_state(sessions_root: str = "sessions") -> Dict:
+    path = os.path.join(sessions_root, UI_STATE_FILENAME)
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_curator_ui_state(updates: Dict, sessions_root: str = "sessions") -> None:
+    if not os.path.isdir(sessions_root):
+        return
+    state = load_curator_ui_state(sessions_root)
+    for k, v in updates.items():
+        if isinstance(v, dict) and isinstance(state.get(k), dict):
+            state[k].update(v)
+        else:
+            state[k] = v
+    path = os.path.join(sessions_root, UI_STATE_FILENAME)
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(state, f, indent=2)
+    except Exception:
+        pass
 
 
 def _get_image_b64(path: str, max_dim: Optional[int] = None) -> Optional[str]:
@@ -234,9 +264,18 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         st.warning("No sessions with Level 1 candidate frames found in `sessions/`.")
         return
 
+    ui_state = load_curator_ui_state(sessions_root)
+    if "l2_ungrouped_sess" not in st.session_state:
+        saved_sess = ui_state.get("selected_session")
+        if saved_sess in valid_sessions:
+            st.session_state["l2_ungrouped_sess"] = saved_sess
+
     col_s1, col_s2, col_s3 = st.columns([1.4, 1.4, 1.2])
     with col_s1:
         chosen_session = st.selectbox("Select Session", valid_sessions, key="l2_ungrouped_sess")
+
+    if ui_state.get("selected_session") != chosen_session:
+        save_curator_ui_state({"selected_session": chosen_session}, sessions_root)
 
     session_path = os.path.join(sessions_root, chosen_session)
     frames = load_ungrouped_candidate_frames(session_path, session_id=chosen_session)
@@ -306,24 +345,31 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         m2.metric("Final Keyframes", n_final)
         m3.metric("Not Final", n_state)
 
+    stage_id = "2.1" if is_l21 else "2.2"
+    stage_slot = f"{chosen_session}::{stage_id}"
+    saved_views = ui_state.get("views", {}) if isinstance(ui_state.get("views"), dict) else {}
+
     if is_l21:
         stage_frames = frames
         n_l21_non = n_total - n_l21_state
         vf1, vf2, vf3 = st.columns(3)
         view_key = f"l21_view_{chosen_session}"
         if view_key not in st.session_state:
-            st.session_state[view_key] = "All L1 Frames"
+            st.session_state[view_key] = saved_views.get(stage_slot, "All L1 Frames")
         if vf1.button(f"All L1 Frames ({n_total})", key="l21_v_all", use_container_width=True,
                       type="primary" if st.session_state[view_key] == "All L1 Frames" else "secondary"):
             st.session_state[view_key] = "All L1 Frames"
+            save_curator_ui_state({"views": {stage_slot: "All L1 Frames"}}, sessions_root)
             st.rerun()
         if vf2.button(f"L2.1 State Frames ({n_l21_state})", key="l21_v_st", use_container_width=True,
                       type="primary" if st.session_state[view_key] == "L2.1 State Frames" else "secondary"):
             st.session_state[view_key] = "L2.1 State Frames"
+            save_curator_ui_state({"views": {stage_slot: "L2.1 State Frames"}}, sessions_root)
             st.rerun()
         if vf3.button(f"Non-State ({n_l21_non})", key="l21_v_non", use_container_width=True,
                       type="primary" if st.session_state[view_key] == "Non-State" else "secondary"):
             st.session_state[view_key] = "Non-State"
+            save_curator_ui_state({"views": {stage_slot: "Non-State"}}, sessions_root)
             st.rerun()
 
         active_view = st.session_state[view_key]
@@ -342,18 +388,21 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         vf1, vf2, vf3 = st.columns(3)
         view_key = f"l22_view_{chosen_session}"
         if view_key not in st.session_state:
-            st.session_state[view_key] = "All L2.1 State Frames"
+            st.session_state[view_key] = saved_views.get(stage_slot, "All L2.1 State Frames")
         if vf1.button(f"All L2.1 State Frames ({len(stage_frames)})", key="l22_v_all", use_container_width=True,
                       type="primary" if st.session_state[view_key] == "All L2.1 State Frames" else "secondary"):
             st.session_state[view_key] = "All L2.1 State Frames"
+            save_curator_ui_state({"views": {stage_slot: "All L2.1 State Frames"}}, sessions_root)
             st.rerun()
         if vf2.button(f"Final Keyframes ({n_final})", key="l22_v_fin", use_container_width=True,
                       type="primary" if st.session_state[view_key] == "Final Keyframes" else "secondary"):
             st.session_state[view_key] = "Final Keyframes"
+            save_curator_ui_state({"views": {stage_slot: "Final Keyframes"}}, sessions_root)
             st.rerun()
         if vf3.button(f"State-Only ({n_state})", key="l22_v_st", use_container_width=True,
                       type="primary" if st.session_state[view_key] == "State-Only" else "secondary"):
             st.session_state[view_key] = "State-Only"
+            save_curator_ui_state({"views": {stage_slot: "State-Only"}}, sessions_root)
             st.rerun()
 
         active_view = st.session_state[view_key]
@@ -366,18 +415,30 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
 
     n_filtered = len(filtered_frames)
 
-    # Controls: Zoom, Page Size, Page
+    # Controls: Zoom, Page Size, Page (restored across browser refreshes)
+    if "l2_ug_cols" not in st.session_state and int(ui_state.get("cols_per_row", 4)) in range(2, 7):
+        st.session_state["l2_ug_cols"] = int(ui_state.get("cols_per_row", 4))
+    if "l2_ug_psize" not in st.session_state and int(ui_state.get("page_size", 24)) in (12, 24, 48, 96):
+        st.session_state["l2_ug_psize"] = int(ui_state.get("page_size", 24))
+
     c1, c2, c3 = st.columns([1, 1, 1.5])
     with c1:
         cols_per_row = st.slider("Grid Columns", min_value=2, max_value=6, value=4, key="l2_ug_cols")
     with c2:
         page_size = st.selectbox("Frames / Page", [12, 24, 48, 96], index=1, key="l2_ug_psize")
+
+    if ui_state.get("cols_per_row") != cols_per_row or ui_state.get("page_size") != page_size:
+        save_curator_ui_state({"cols_per_row": cols_per_row, "page_size": page_size}, sessions_root)
+
     total_pages = max(1, (n_filtered + page_size - 1) // page_size)
-    page_state_key = f"l2_ug_page_val_{chosen_session}"
+    page_state_key = f"l2_ug_page_val_{chosen_session}_{stage_id}"
+    saved_pages = ui_state.get("pages", {}) if isinstance(ui_state.get("pages"), dict) else {}
     if page_state_key not in st.session_state:
-        st.session_state[page_state_key] = 1
+        st.session_state[page_state_key] = int(saved_pages.get(stage_slot, 1))
     st.session_state[page_state_key] = max(1, min(total_pages, int(st.session_state[page_state_key])))
     page_num = st.session_state[page_state_key]
+    if saved_pages.get(stage_slot) != page_num:
+        save_curator_ui_state({"pages": {stage_slot: page_num}}, sessions_root)
     with c3:
         st.markdown(f"<div style='padding-top: 28px; font-weight: 600;'>Page {page_num} of {total_pages}</div>", unsafe_allow_html=True)
 
@@ -533,14 +594,18 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         new_p = max(1, st.session_state[page_state_key] - 1)
         st.session_state[page_state_key] = new_p
         st.session_state[sel_key] = new_p
+        save_curator_ui_state({"pages": {stage_slot: new_p}}, sessions_root)
 
     def _go_next():
         new_p = min(total_pages, st.session_state[page_state_key] + 1)
         st.session_state[page_state_key] = new_p
         st.session_state[sel_key] = new_p
+        save_curator_ui_state({"pages": {stage_slot: new_p}}, sessions_root)
 
     def _on_sel_page():
-        st.session_state[page_state_key] = int(st.session_state[sel_key])
+        new_p = int(st.session_state[sel_key])
+        st.session_state[page_state_key] = new_p
+        save_curator_ui_state({"pages": {stage_slot: new_p}}, sessions_root)
 
     _, p_prev, p_sel, p_next, _ = st.columns([2, 1, 1.2, 1, 2])
     with p_prev:
