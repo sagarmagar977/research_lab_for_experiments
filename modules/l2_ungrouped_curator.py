@@ -225,6 +225,96 @@ def sync_keyframe_role_folders(session_path: str, frames: List[Dict], gt_map: Di
                 shutil.copy2(src, dst)
 
 
+def reconcile_folders_and_gt(
+    session_path: str,
+    session_id: str,
+    frames: List[Dict],
+    domain_type: str,
+    is_fully_reviewed: bool,
+) -> Dict[str, Dict]:
+    """
+    Keep `state_keyframe/`, `final_keyframe/`, and `l2_2_ungrouped_ground_truth.csv`
+    synchronized. If the keyframe folders already exist on disk, they act as the
+    live source of truth so manual edits in File Explorer are reflected in the UI
+    and persisted back to the CSV automatically.
+    """
+    valid_l1 = {f["frame_filename"] for f in frames}
+    gt_map = load_ungrouped_ground_truth(session_path)
+
+    l2_dir = os.path.join(session_path, "level2")
+    final_dir = os.path.join(l2_dir, "final_keyframe")
+    state_dir = os.path.join(l2_dir, "state_keyframe")
+    folders_exist = os.path.isdir(final_dir) or os.path.isdir(state_dir)
+
+    if not folders_exist:
+        if gt_map:
+            cleaned = {k: v for k, v in gt_map.items() if k in valid_l1}
+            sync_keyframe_role_folders(session_path, frames, cleaned)
+            return cleaned
+        return {}
+
+    valid_exts = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
+    final_files = (
+        {
+            fn for fn in os.listdir(final_dir)
+            if fn in valid_l1 and fn.lower().endswith(valid_exts) and os.path.isfile(os.path.join(final_dir, fn))
+        }
+        if os.path.isdir(final_dir) else set()
+    )
+    state_files = (
+        {
+            fn for fn in os.listdir(state_dir)
+            if fn in valid_l1 and fn.lower().endswith(valid_exts) and os.path.isfile(os.path.join(state_dir, fn))
+        }
+        if os.path.isdir(state_dir) else set()
+    )
+
+    reconciled: Dict[str, Dict] = {}
+    now_iso = datetime.datetime.now().isoformat()
+    changed = False
+
+    # Preserve explicit background labels for valid L1 frames not in state/final folders
+    for fn, ann in gt_map.items():
+        if fn in valid_l1 and ann.get("role_type") == "background" and fn not in final_files and fn not in state_files:
+            reconciled[fn] = ann
+        elif fn not in valid_l1:
+            changed = True
+
+    for fn in state_files - final_files:
+        prev = gt_map.get(fn, {})
+        if prev.get("role_type") != "state":
+            changed = True
+        reconciled[fn] = {
+            "role_type": "state",
+            "is_keyframe": 1,
+            "annotated_at": prev.get("annotated_at") or now_iso,
+            "domain_type": prev.get("domain_type") or domain_type,
+        }
+
+    for fn in final_files:
+        prev = gt_map.get(fn, {})
+        if prev.get("role_type") != "final":
+            changed = True
+        if fn not in state_files:
+            changed = True
+        reconciled[fn] = {
+            "role_type": "final",
+            "is_keyframe": 1,
+            "annotated_at": prev.get("annotated_at") or now_iso,
+            "domain_type": prev.get("domain_type") or domain_type,
+        }
+
+    if set(reconciled.keys()) != set(gt_map.keys()):
+        changed = True
+
+    if changed or not os.path.isfile(get_ungrouped_gt_csv_path(session_path)):
+        save_ungrouped_ground_truth(session_path, session_id, frames, reconciled, domain_type, is_fully_reviewed)
+    else:
+        sync_keyframe_role_folders(session_path, frames, reconciled)
+
+    return reconciled
+
+
 def _create_ungrouped_export_zip(
     session_id: str,
     frames: List[Dict],
@@ -299,19 +389,16 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         save_ungrouped_curation_meta(session_path, domain_type, is_fully_reviewed)
 
     gt_state_key = f"l2_ug_gt_{chosen_session}"
-    if gt_state_key not in st.session_state or not st.session_state[gt_state_key]:
-        st.session_state[gt_state_key] = load_ungrouped_ground_truth(session_path)
-    gt_map: Dict[str, Dict] = st.session_state[gt_state_key]
+    gt_map: Dict[str, Dict] = reconcile_folders_and_gt(
+        session_path, chosen_session, frames, domain_type, is_fully_reviewed
+    )
+    st.session_state[gt_state_key] = gt_map
 
     # Background thumbnail prefetch
     try:
         trigger_background_session_prefetch([f["img_path"] for f in frames[:60]])
     except Exception:
         pass
-
-    # Sync folders on load if annotations exist
-    if gt_map:
-        sync_keyframe_role_folders(session_path, frames, gt_map)
 
     if forced_stage in ("2.1", "2.2"):
         is_l21 = (forced_stage == "2.1")
