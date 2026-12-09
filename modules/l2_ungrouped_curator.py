@@ -415,6 +415,21 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
 
     n_filtered = len(filtered_frames)
 
+    # Slideshow player for selected frames in the current stage
+    from modules.slideshow_player import render_slideshow_button_and_player
+    if is_l21:
+        ss_frames = [
+            {"img_path": f["img_path"], "label": f"{f['timestamp_str'] or '--:--'} | {f['frame_filename']}"}
+            for f in frames if gt_map.get(f["frame_filename"], {}).get("role_type") in ("state", "final")
+        ]
+        render_slideshow_button_and_player(ss_frames, f"l21_{chosen_session}", title="Level 2.1 State Frames Slideshow")
+    else:
+        ss_frames = [
+            {"img_path": f["img_path"], "label": f"{f['timestamp_str'] or '--:--'} | {f['frame_filename']}"}
+            for f in frames if gt_map.get(f["frame_filename"], {}).get("role_type") == "final"
+        ]
+        render_slideshow_button_and_player(ss_frames, f"l22_{chosen_session}", title="Level 2.2 Final Keyframes Slideshow")
+
     # Controls: Zoom, Page Size, Page (restored across browser refreshes)
     if "l2_ug_cols" not in st.session_state and int(ui_state.get("cols_per_row", 4)) in range(2, 7):
         st.session_state["l2_ug_cols"] = int(ui_state.get("cols_per_row", 4))

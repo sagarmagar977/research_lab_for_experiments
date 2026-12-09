@@ -545,6 +545,13 @@ def render_l1_inference():
             )
 
         # Download ZIP buttons (Lazy preparation to avoid blocking UI execution)
+        from modules.slideshow_player import render_slideshow_button_and_player
+        ss_l1 = [
+            {"img_path": item["path"], "label": item.get("filename") or os.path.basename(item["path"])}
+            for item in selected_frames if item.get("path")
+        ]
+        render_slideshow_button_and_player(ss_l1, f"l1_{target_sess_name}", title="Level 1 Selected Candidates Slideshow")
+
         st.write("")
         col_dl1, col_dl2 = st.columns(2)
         crops_zip_path = os.path.join("sessions", target_sess_name, f"{target_sess_name}_selected_crops.zip")
