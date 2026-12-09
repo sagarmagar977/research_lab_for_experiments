@@ -360,9 +360,19 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         if saved_sess in valid_sessions:
             st.session_state["l2_ungrouped_sess"] = saved_sess
 
+    reviewed_map = {
+        s: bool(load_ungrouped_curation_meta(os.path.join(sessions_root, s)).get("is_fully_reviewed", False))
+        for s in valid_sessions
+    }
+
     col_s1, col_s2, col_s3 = st.columns([1.4, 1.4, 1.2])
     with col_s1:
-        chosen_session = st.selectbox("Select Session", valid_sessions, key="l2_ungrouped_sess")
+        chosen_session = st.selectbox(
+            "Select Session",
+            valid_sessions,
+            format_func=lambda s: f"✅ {s}" if reviewed_map.get(s) else s,
+            key="l2_ungrouped_sess",
+        )
 
     if ui_state.get("selected_session") != chosen_session:
         save_curator_ui_state({"selected_session": chosen_session}, sessions_root)
@@ -385,8 +395,11 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
             help="Check only when all candidate frames in this session have been reviewed.",
         )
 
-    if domain_type != meta.get("domain_type") or is_fully_reviewed != bool(meta.get("is_fully_reviewed", False)):
+    rev_changed = is_fully_reviewed != bool(meta.get("is_fully_reviewed", False))
+    if domain_type != meta.get("domain_type") or rev_changed:
         save_ungrouped_curation_meta(session_path, domain_type, is_fully_reviewed)
+        if rev_changed:
+            st.rerun()
 
     gt_state_key = f"l2_ug_gt_{chosen_session}"
     gt_map: Dict[str, Dict] = reconcile_folders_and_gt(
