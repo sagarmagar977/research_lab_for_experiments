@@ -458,13 +458,13 @@ def render_candidate_selector():
     # --- Tab 2: Showcase ---
     with tab_showcase:
         st.markdown("#### Current Selected Candidate Frames")
+        cand_list = sorted(list(candidate_files))
         from modules.slideshow_player import render_slideshow_button_and_player
         ss_cands = [
             {"img_path": os.path.join(cand_dir, fn), "label": fn}
-            for fn in sorted_cands
+            for fn in cand_list
         ]
         render_slideshow_button_and_player(ss_cands, f"cand_{selected_session}_{selected_engine}", title="Selected Candidate Frames Slideshow")
-        cand_list = sorted(list(candidate_files))
         
         if not cand_list:
             st.info("No candidate frames have been marked yet in this session.")
