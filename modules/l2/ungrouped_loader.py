@@ -124,7 +124,6 @@ def load_ungrouped_candidate_frames(session_dir: str, session_id: Optional[str] 
         return []
 
     sid = session_id or os.path.basename(os.path.normpath(session_dir))
-    cached_ts = _load_cached_timestamps(session_dir)
 
     raw_items: List[Dict] = []
     for fname in os.listdir(cand_dir):
@@ -134,11 +133,8 @@ def load_ungrouped_candidate_frames(session_dir: str, session_id: Optional[str] 
         if not os.path.isfile(img_path):
             continue
 
-        ts_val, ts_str = cached_ts.get(fname, (None, ""))
-        if ts_val is None:
-            ts_val = _parse_timestamp_from_filename(fname)
-        if not ts_str and ts_val is not None:
-            ts_str = _format_timestamp_str(ts_val)
+        ts_val = _parse_timestamp_from_filename(fname)
+        ts_str = _format_timestamp_str(ts_val) if ts_val is not None else ""
 
         raw_items.append({
             "session_id": sid,
@@ -150,16 +146,8 @@ def load_ungrouped_candidate_frames(session_dir: str, session_id: Optional[str] 
             "group_id": None,
         })
 
-    # Sort chronologically: use timestamp_sec only when every frame has one;
-    # otherwise natural filename order preserves true chronological sequence
-    # even when features_cache.json is missing newly added frames.
-    all_have_ts = all(x["timestamp_sec"] is not None for x in raw_items)
-    raw_items.sort(
-        key=lambda x: (
-            x["timestamp_sec"] if all_have_ts else 0.0,
-            _natural_sort_key(x["frame_filename"]),
-        )
-    )
+    # Sort strictly by natural filename order (source of truth)
+    raw_items.sort(key=lambda x: _natural_sort_key(x["frame_filename"]))
 
     for idx, item in enumerate(raw_items):
         item["chronological_idx"] = idx
