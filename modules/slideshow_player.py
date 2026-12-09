@@ -79,8 +79,11 @@ def render_slideshow_button_and_player(
     components.html(
         f"""
         <div id="ss-wrap" style="background:#0e1117;border:1px solid #2b2f36;border-radius:10px;padding:12px;color:#fff;font-family:sans-serif;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-            <div id="ss-caption" style="font-size:14px;font-weight:600;color:#e5e7eb;"></div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+            <div>
+              <div id="ss-caption" style="font-size:14px;font-weight:600;color:#e5e7eb;"></div>
+              <div style="font-size:11px;color:#9ca3af;margin-top:2px;">Shortcuts: Space = Play/Pause &nbsp;|&nbsp; &larr; / &rarr; = Prev / Next &nbsp;|&nbsp; Esc = Close</div>
+            </div>
             <div style="display:flex;gap:8px;">
               <button onclick="prevSlide()" style="padding:6px 14px;border-radius:6px;border:1px solid #444;background:#1f2937;color:#fff;cursor:pointer;">◀ Prev</button>
               <button id="ss-toggle" onclick="togglePlay()" style="padding:6px 14px;border-radius:6px;border:1px solid #10b981;background:#10b981;color:#fff;font-weight:600;cursor:pointer;">⏸ Pause</button>
@@ -104,16 +107,80 @@ def render_slideshow_button_and_player(
             document.getElementById('ss-img').src = s.src;
             document.getElementById('ss-caption').innerText = `Frame ${{s.idx}} / ${{slides.length}}  —  ${{s.label}}`;
           }}
-          function nextSlide() {{ cur = (cur + 1) % slides.length; render(); }}
-          function prevSlide() {{ cur = (cur - 1 + slides.length) % slides.length; render(); }}
+          function nextSlide() {{
+            cur = (cur + 1) % slides.length;
+            render();
+            if (playing) startTimer();
+          }}
+          function prevSlide() {{
+            cur = (cur - 1 + slides.length) % slides.length;
+            render();
+            if (playing) startTimer();
+          }}
           function startTimer() {{
             if (timer) clearInterval(timer);
             timer = setInterval(() => {{ if (playing) nextSlide(); }}, intervalMs);
           }}
           function togglePlay() {{
             playing = !playing;
-            document.getElementById('ss-toggle').innerText = playing ? '⏸ Pause' : '▶ Play';
+            const btn = document.getElementById('ss-toggle');
+            btn.innerText = playing ? '⏸ Pause' : '▶ Play';
+            btn.style.background = playing ? '#10b981' : '#3b82f6';
+            btn.style.borderColor = playing ? '#10b981' : '#3b82f6';
+            if (playing) startTimer();
           }}
+          function closeSlideshow() {{
+            try {{
+              const btns = window.parent.document.querySelectorAll('button');
+              for (const b of btns) {{
+                if (b.innerText && b.innerText.trim() === '✕') {{
+                  b.click();
+                  break;
+                }}
+              }}
+            }} catch (err) {{}}
+          }}
+          function handleKey(e) {{
+            if (!document.getElementById('ss-img')) {{
+              cleanupKeys();
+              return;
+            }}
+            const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+            if (e.code === 'Space' || e.key === ' ') {{
+              e.preventDefault();
+              e.stopPropagation();
+              togglePlay();
+            }} else if (e.key === 'ArrowRight') {{
+              e.preventDefault();
+              e.stopPropagation();
+              nextSlide();
+            }} else if (e.key === 'ArrowLeft') {{
+              e.preventDefault();
+              e.stopPropagation();
+              prevSlide();
+            }} else if (e.key === 'Escape') {{
+              e.preventDefault();
+              e.stopPropagation();
+              closeSlideshow();
+            }}
+          }}
+          function cleanupKeys() {{
+            window.removeEventListener('keydown', handleKey, true);
+            try {{
+              if (window.parent && window.parent._ssKeyHandler) {{
+                window.parent.document.removeEventListener('keydown', window.parent._ssKeyHandler, true);
+                window.parent._ssKeyHandler = null;
+              }}
+            }} catch (err) {{}}
+          }}
+          cleanupKeys();
+          window.addEventListener('keydown', handleKey, true);
+          try {{
+            window.parent._ssKeyHandler = handleKey;
+            window.parent.document.addEventListener('keydown', handleKey, true);
+          }} catch (err) {{}}
+          window.addEventListener('beforeunload', cleanupKeys);
           render();
           startTimer();
         </script>
