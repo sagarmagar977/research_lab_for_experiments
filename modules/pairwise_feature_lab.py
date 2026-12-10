@@ -781,20 +781,29 @@ class PairwiseFeatureExtractor:
     def register_extractor(self, extractor: BaseExtractor):
         self.extractors.append(extractor)
         
-    def extract(self, img_a: np.ndarray, img_b: np.ndarray) -> tuple[FrameFeatures, FrameFeatures, PairwiseFeatures, VisualArtifacts, list[str]]:
+    def extract(
+        self,
+        img_a: np.ndarray,
+        img_b: np.ndarray,
+        cache: dict | None = None,
+        compute_visuals: bool = True,
+    ) -> tuple[FrameFeatures, FrameFeatures, PairwiseFeatures, VisualArtifacts | None, list[str]]:
         t_start = time.perf_counter()
         
-        # Initialize custom cache inside st.session_state if not present
-        if "pairwise_cache" not in st.session_state:
-            st.session_state["pairwise_cache"] = {}
-        cache = st.session_state["pairwise_cache"]
+        if cache is None:
+            if "pairwise_cache" not in st.session_state:
+                st.session_state["pairwise_cache"] = {}
+            cache = st.session_state["pairwise_cache"]
         
         logs = []
         logs.append(f"[System] Starting pairwise feature extraction pipeline...")
         
-        # 1. Dimensional Alignment: Resize Frame B to match Frame A
+        # 1. Dimensional Alignment: Resize Frame B only if dimensions differ
         h_a, w_a = img_a.shape[:2]
-        img_b_aligned = cv2.resize(img_b, (w_a, h_a))
+        if img_b.shape[:2] != (h_a, w_a):
+            img_b_aligned = cv2.resize(img_b, (w_a, h_a))
+        else:
+            img_b_aligned = img_b
         logs.append(f"[System] Dimensions aligned. Processing resolution: {w_a}x{h_a}")
         
         frame_a_dict = {}
@@ -809,22 +818,21 @@ class PairwiseFeatureExtractor:
                 frame_a_dict.update(res.frame_a_metrics)
                 frame_b_dict.update(res.frame_b_metrics)
                 pairwise_dict.update(res.pairwise_metrics)
-                visuals_dict.update(res.visuals)
+                if compute_visuals:
+                    visuals_dict.update(res.visuals)
             except Exception as ex:
                 logs.append(f"[Error] Extractor {ext.__class__.__name__} failed: {str(ex)}")
                 
-        # 3. Create absolute pixel differences for VisualArtifacts
-        abs_diff = cv2.absdiff(img_a, img_b_aligned)
-        abs_diff_gray = cv2.cvtColor(abs_diff, cv2.COLOR_RGB2GRAY)
-        
-        # Binarize difference to compute changed pixel statistics
-        _, diff_mask = cv2.threshold(abs_diff_gray, 15, 255, cv2.THRESH_BINARY)
-        changed_pixels = int(np.sum(diff_mask == 255))
-        changed_pct = float((changed_pixels / diff_mask.size) * 100.0)
-        
-        visuals_dict["difference_map"] = abs_diff_gray
-        visuals_dict["changed_pixel_count"] = changed_pixels
-        visuals_dict["changed_pixel_pct"] = changed_pct
+        # 3. Create absolute pixel differences for VisualArtifacts (only when requested)
+        if compute_visuals:
+            abs_diff = cv2.absdiff(img_a, img_b_aligned)
+            abs_diff_gray = cv2.cvtColor(abs_diff, cv2.COLOR_RGB2GRAY)
+            _, diff_mask = cv2.threshold(abs_diff_gray, 15, 255, cv2.THRESH_BINARY)
+            changed_pixels = int(np.sum(diff_mask == 255))
+            changed_pct = float((changed_pixels / diff_mask.size) * 100.0)
+            visuals_dict["difference_map"] = abs_diff_gray
+            visuals_dict["changed_pixel_count"] = changed_pixels
+            visuals_dict["changed_pixel_pct"] = changed_pct
         
         # Compile Frame A & B typed models
         fa = FrameFeatures(
@@ -987,19 +995,21 @@ class PairwiseFeatureExtractor:
             text_occupancy_diff=pairwise_dict.get("text_occupancy_diff", 0.0)
         )
         
-        # Compile Visual Artifacts
-        artifacts = VisualArtifacts(
-            edges_a=visuals_dict.get("edges_a", np.zeros_like(abs_diff_gray)),
-            edges_b=visuals_dict.get("edges_b", np.zeros_like(abs_diff_gray)),
-            text_mask_a=visuals_dict.get("text_mask_a", np.zeros_like(abs_diff_gray)),
-            text_mask_b=visuals_dict.get("text_mask_b", np.zeros_like(abs_diff_gray)),
-            ssim_map=visuals_dict.get("ssim_map", np.zeros_like(abs_diff_gray, dtype=np.float32)),
-            difference_map=abs_diff_gray,
-            changed_pixel_count=changed_pixels,
-            changed_pixel_pct=changed_pct,
-            hist_grid_scores=visuals_dict.get("hist_grid_scores", []),
-            edge_grid_scores=visuals_dict.get("edge_grid_scores", [])
-        )
+        # Compile Visual Artifacts only when requested
+        artifacts = None
+        if compute_visuals:
+            artifacts = VisualArtifacts(
+                edges_a=visuals_dict.get("edges_a", np.zeros_like(abs_diff_gray)),
+                edges_b=visuals_dict.get("edges_b", np.zeros_like(abs_diff_gray)),
+                text_mask_a=visuals_dict.get("text_mask_a", np.zeros_like(abs_diff_gray)),
+                text_mask_b=visuals_dict.get("text_mask_b", np.zeros_like(abs_diff_gray)),
+                ssim_map=visuals_dict.get("ssim_map", np.zeros_like(abs_diff_gray, dtype=np.float32)),
+                difference_map=abs_diff_gray,
+                changed_pixel_count=changed_pixels,
+                changed_pixel_pct=changed_pct,
+                hist_grid_scores=visuals_dict.get("hist_grid_scores", []),
+                edge_grid_scores=visuals_dict.get("edge_grid_scores", [])
+            )
         
         # 4. Run Validator
         FeatureValidator.validate(fa, fb, pf, logs)

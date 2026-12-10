@@ -315,35 +315,52 @@ def render_l1_inference():
         status_text = st.empty()
         
         headers = CSVExporter.get_headers()
-        
+        st.session_state.pop("pairwise_cache", None)
+        sliding_cache = {}
+        n_pairs = len(image_paths) - 1
+        ui_step = max(1, n_pairs // 30)
+
+        # Read first frame once; reuse prev_img_rgb across pairs to halve disk reads & decodes
+        prev_bgr = read_frame_image(first_frame)
+        prev_img_rgb = cv2.cvtColor(prev_bgr, cv2.COLOR_BGR2RGB) if prev_bgr is not None else None
+        del prev_bgr
+
+        X_rows = []
+        pair_meta = []
+
         # Loop sequentially: pair (i, i+1)
-        for i in range(len(image_paths) - 1):
+        for i in range(n_pairs):
             frame_a = image_paths[i]
-            frame_b = image_paths[i+1]
+            frame_b = image_paths[i + 1]
             frame_b_name = frame_b.name if not isinstance(frame_b, str) else os.path.basename(frame_b)
             frame_a_name = frame_a.name if not isinstance(frame_a, str) else os.path.basename(frame_a)
-            
-            status_text.text(f"Processing transition {i+1}/{len(image_paths)-1}: {frame_a_name} -> {frame_b_name}...")
-            
-            # Read images
-            img_a = read_frame_image(frame_a)
-            img_b = read_frame_image(frame_b)
-            if img_a is None or img_b is None:
+
+            if i % ui_step == 0 or i == n_pairs - 1:
+                status_text.text(f"Extracting features {i + 1}/{n_pairs}: {frame_a_name} -> {frame_b_name}...")
+                progress_bar.progress((i + 1) / max(1, n_pairs))
+
+            curr_bgr = read_frame_image(frame_b)
+            curr_img_rgb = cv2.cvtColor(curr_bgr, cv2.COLOR_BGR2RGB) if curr_bgr is not None else None
+            del curr_bgr
+
+            if prev_img_rgb is None or curr_img_rgb is None:
                 st.warning(f"Skipping unreadable frame pair: {frame_a_name} or {frame_b_name}")
+                prev_img_rgb = curr_img_rgb
                 continue
-                
-            img_a = cv2.cvtColor(img_a, cv2.COLOR_BGR2RGB)
-            img_b = cv2.cvtColor(img_b, cv2.COLOR_BGR2RGB)
-            
-            # Extract features
-            logs = []
-            fa, fb, pf, art, logs = extractor.extract(img_a, img_b)
-            
-            # Compile dictionary of all extracted features
+
+            fa, fb, pf, _, _ = extractor.extract(
+                prev_img_rgb, curr_img_rgb, cache=sliding_cache, compute_visuals=False
+            )
+            prev_img_rgb = curr_img_rgb
+
+            # Cap sliding cache so only recent frame features stay in RAM (prevents OOM on 600+ frames)
+            if len(sliding_cache) > 32:
+                for old_k in list(sliding_cache.keys())[:-16]:
+                    del sliding_cache[old_k]
+
             all_vals = fa.to_list() + fb.to_list() + pf.to_list()
             feature_dict = dict(zip(headers, all_vals))
-            
-            # Filter and order features for the selected model
+
             X_features = []
             for col in feature_columns:
                 if col in feature_dict:
@@ -351,44 +368,49 @@ def render_l1_inference():
                 else:
                     st.error(f"Missing required model feature: `{col}` from feature extraction pipeline.")
                     st.stop()
-            
-            X_array = np.array([X_features])
-            
-            # Run inference using predict_proba and custom threshold
-            y_proba_val = float(pipeline.predict_proba(X_array)[0, 1])
-            pred = 1 if y_proba_val >= custom_threshold else 0
-            
-            # Store raw transition prediction record for instant real-time threshold slider adjustments
-            transitions_cache.append({
-                "pair_idx": i + 2,
-                "frame_b_name": frame_b_name,
-                "y_proba": y_proba_val
-            })
-            
-            # Assign prediction to the second frame (Frame B)
-            src_frame_b = os.path.join(target_orig_dir, frame_b_name)
-            if pred == 1:
-                save_frame_to_dir(src_frame_b, target_cand_dir, frame_b_name)
-                results.append({
-                    "frame_idx": i + 2,
-                    "filename": frame_b_name,
-                    "path": os.path.join(target_cand_dir, frame_b_name),
-                    "prediction": 1,
-                    "probability": y_proba_val,
-                    "type": "Keep (Transition detected)"
+
+            X_rows.append(X_features)
+            pair_meta.append((i + 2, frame_b_name))
+
+        sliding_cache.clear()
+        del prev_img_rgb
+
+        # Single batched predict_proba across all extracted pairs (exact same probabilities, much faster)
+        if X_rows:
+            status_text.text(f"Running batched model inference on {len(X_rows)} pairs...")
+            X_matrix = np.asarray(X_rows)
+            y_probas = pipeline.predict_proba(X_matrix)[:, 1]
+            for (pair_idx, frame_b_name), y_proba_raw in zip(pair_meta, y_probas):
+                y_proba_val = float(y_proba_raw)
+                pred = 1 if y_proba_val >= custom_threshold else 0
+
+                transitions_cache.append({
+                    "pair_idx": pair_idx,
+                    "frame_b_name": frame_b_name,
+                    "y_proba": y_proba_val
                 })
-            else:
-                save_frame_to_dir(src_frame_b, target_identical_dir, frame_b_name)
-                results.append({
-                    "frame_idx": i + 2,
-                    "filename": frame_b_name,
-                    "path": os.path.join(target_identical_dir, frame_b_name),
-                    "prediction": 0,
-                    "probability": y_proba_val,
-                    "type": "Discard (Redundant/Duplicate)"
-                })
-                
-            progress_bar.progress((i + 1) / (len(image_paths) - 1))
+
+                src_frame_b = os.path.join(target_orig_dir, frame_b_name)
+                if pred == 1:
+                    save_frame_to_dir(src_frame_b, target_cand_dir, frame_b_name)
+                    results.append({
+                        "frame_idx": pair_idx,
+                        "filename": frame_b_name,
+                        "path": os.path.join(target_cand_dir, frame_b_name),
+                        "prediction": 1,
+                        "probability": y_proba_val,
+                        "type": "Keep (Transition detected)"
+                    })
+                else:
+                    save_frame_to_dir(src_frame_b, target_identical_dir, frame_b_name)
+                    results.append({
+                        "frame_idx": pair_idx,
+                        "filename": frame_b_name,
+                        "path": os.path.join(target_identical_dir, frame_b_name),
+                        "prediction": 0,
+                        "probability": y_proba_val,
+                        "type": "Discard (Redundant/Duplicate)"
+                    })
             
         status_text.text("Batch inference completed!")
         st.session_state["l1_results"] = results
