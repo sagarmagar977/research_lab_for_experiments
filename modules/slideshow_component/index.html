@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #ffffff;
+  }
+  #ss-wrap {
+    background: #0e1117;
+    border: 1px solid #2b2f36;
+    border-radius: 10px;
+    padding: 12px;
+    box-sizing: border-box;
+  }
+  .ss-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  #ss-caption {
+    font-size: 14px;
+    font-weight: 600;
+    color: #e5e7eb;
+  }
+  .ss-shortcuts {
+    font-size: 11px;
+    color: #9ca3af;
+    margin-top: 2px;
+  }
+  .ss-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .ss-btn {
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid #444;
+    background: #1f2937;
+    color: #fff;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .ss-btn:hover { filter: brightness(1.15); }
+  .ss-img-box {
+    text-align: center;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+    border: 2px solid #2b2f36;
+  }
+  .ss-img-box.is-selected {
+    border-color: #10b981;
+    box-shadow: 0 0 14px rgba(16, 185, 129, 0.35);
+  }
+  #ss-badge {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    padding: 3px 10px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #10b981;
+    color: #fff;
+    display: none;
+    z-index: 2;
+  }
+  #ss-img {
+    max-width: 100%;
+    max-height: 70vh;
+    object-fit: contain;
+    display: inline-block;
+  }
+</style>
+</head>
+<body>
+<div id="ss-wrap">
+  <div class="ss-header">
+    <div>
+      <div id="ss-caption"></div>
+      <div id="ss-shortcuts" class="ss-shortcuts"></div>
+    </div>
+    <div class="ss-controls">
+      <button class="ss-btn" onclick="prevSlide()">◀ Prev</button>
+      <button id="ss-toggle" class="ss-btn" onclick="togglePlay()" style="border-color:#10b981;background:#10b981;font-weight:600;">⏸ Pause</button>
+      <button class="ss-btn" onclick="nextSlide()">Next ▶</button>
+      <button id="ss-select" class="ss-btn" onclick="toggleSelect()" style="display:none;font-weight:600;"></button>
+    </div>
+  </div>
+  <div id="ss-img-box" class="ss-img-box">
+    <span id="ss-badge">✓ SELECTED</span>
+    <img id="ss-img" />
+  </div>
+</div>
+
+<script>
+  let slides = [];
+  let selectedMap = {};
+  let allowSelect = false;
+  let selectLabel = "Mark";
+  let selectedLabel = "✓ Selected";
+  let badgeText = "✓ SELECTED";
+  let cur = 0;
+  let playing = true;
+  let fpsVal = 1.0;
+  let intervalMs = 1000;
+  let timer = null;
+  let initialized = false;
+
+  function sendToStreamlit(type, extra) {
+    window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, extra || {}), "*");
+  }
+
+  function fmtTime(sec) {
+    const s = Math.max(0, Math.round(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+  }
+
+  function updatePlayButton() {
+    const btn = document.getElementById('ss-toggle');
+    btn.innerText = playing ? '⏸ Pause' : '▶ Play';
+    btn.style.background = playing ? '#10b981' : '#3b82f6';
+    btn.style.borderColor = playing ? '#10b981' : '#3b82f6';
+  }
+
+  function render() {
+    if (!slides.length) return;
+    if (cur >= slides.length) cur = 0;
+    if (cur < 0) cur = slides.length - 1;
+    const s = slides[cur];
+    const curSec = (cur + 1) / fpsVal;
+    const totSec = slides.length / fpsVal;
+
+    const imgEl = document.getElementById('ss-img');
+    if (imgEl.dataset.curIdx !== String(cur) || imgEl.src !== s.src) {
+      imgEl.src = s.src;
+      imgEl.dataset.curIdx = String(cur);
+    }
+
+    document.getElementById('ss-caption').innerText =
+      `Frame ${s.idx} / ${slides.length}  —  ${s.label}  |  ⏱ ${fmtTime(curSec)} / ${fmtTime(totSec)} (${fpsVal} FPS)`;
+
+    const selBtn = document.getElementById('ss-select');
+    const imgBox = document.getElementById('ss-img-box');
+    const badge = document.getElementById('ss-badge');
+    if (allowSelect) {
+      const isSel = !!selectedMap[s.filename];
+      selBtn.style.display = 'inline-block';
+      selBtn.innerText = isSel ? selectedLabel : selectLabel;
+      selBtn.style.background = isSel ? '#10b981' : '#f59e0b';
+      selBtn.style.borderColor = isSel ? '#10b981' : '#f59e0b';
+      selBtn.style.color = isSel ? '#fff' : '#111';
+      imgBox.classList.toggle('is-selected', isSel);
+      badge.innerText = badgeText;
+      badge.style.display = isSel ? 'inline-block' : 'none';
+    } else {
+      selBtn.style.display = 'none';
+      imgBox.classList.remove('is-selected');
+      badge.style.display = 'none';
+    }
+    updatePlayButton();
+  }
+
+  function startTimer() {
+    if (timer) clearInterval(timer);
+    timer = setInterval(() => { if (playing) nextSlide(); }, intervalMs);
+  }
+
+  function nextSlide() {
+    if (!slides.length) return;
+    cur = (cur + 1) % slides.length;
+    render();
+    if (playing) startTimer();
+  }
+
+  function prevSlide() {
+    if (!slides.length) return;
+    cur = (cur - 1 + slides.length) % slides.length;
+    render();
+    if (playing) startTimer();
+  }
+
+  function togglePlay() {
+    playing = !playing;
+    updatePlayButton();
+    if (playing) startTimer();
+  }
+
+  function toggleSelect() {
+    if (!allowSelect || !slides.length) return;
+    const s = slides[cur];
+    const nextSel = !selectedMap[s.filename];
+    selectedMap[s.filename] = nextSel;
+    render();
+    sendToStreamlit("streamlit:setComponentValue", {
+      value: {
+        nonce: Date.now() + Math.random(),
+        filename: s.filename,
+        cur: cur,
+        playing: playing
+      }
+    });
+  }
+
+  function closeSlideshow() {
+    try {
+      const btns = window.parent.document.querySelectorAll('button');
+      for (const b of btns) {
+        if (b.innerText && b.innerText.trim() === '✕') {
+          b.click();
+          break;
+        }
+      }
+    } catch (err) {}
+  }
+
+  function handleKey(e) {
+    if (!document.getElementById('ss-img')) {
+      cleanupKeys();
+      return;
+    }
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+
+    if (e.code === 'Space' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      togglePlay();
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      e.stopPropagation();
+      nextSlide();
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      e.stopPropagation();
+      prevSlide();
+    } else if ((e.key === 'm' || e.key === 'M') && allowSelect) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleSelect();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeSlideshow();
+    }
+  }
+
+  function cleanupKeys() {
+    window.removeEventListener('keydown', handleKey, true);
+    try {
+      if (window.parent && window.parent._ssKeyHandler) {
+        window.parent.document.removeEventListener('keydown', window.parent._ssKeyHandler, true);
+        window.parent._ssKeyHandler = null;
+      }
+    } catch (err) {}
+  }
+
+  window.addEventListener("message", (event) => {
+    if (!event.data || event.data.type !== "streamlit:render") return;
+    const args = event.data.args || {};
+    slides = args.slides || [];
+    selectedMap = Object.assign({}, args.selected_map || {});
+    allowSelect = !!args.allow_select;
+    selectLabel = args.select_label || "Mark";
+    selectedLabel = args.selected_label || "✓ Selected";
+    badgeText = args.badge_text || "✓ SELECTED";
+    fpsVal = Number(args.fps_val || 1.0);
+    intervalMs = Number(args.interval_ms || 1000);
+
+    if (!initialized) {
+      cur = Number(args.initial_idx || 0);
+      playing = args.initial_playing !== undefined ? !!args.initial_playing : true;
+      initialized = true;
+    }
+
+    document.getElementById('ss-shortcuts').innerText = allowSelect
+      ? "Shortcuts: Space = Play/Pause  |  ← / → = Prev / Next  |  M = Mark / Unmark  |  Esc = Close"
+      : "Shortcuts: Space = Play/Pause  |  ← / → = Prev / Next  |  Esc = Close";
+
+    render();
+    startTimer();
+    sendToStreamlit("streamlit:setFrameHeight", { height: 690 });
+  });
+
+  cleanupKeys();
+  window.addEventListener('keydown', handleKey, true);
+  try {
+    window.parent._ssKeyHandler = handleKey;
+    window.parent.document.addEventListener('keydown', handleKey, true);
+  } catch (err) {}
+  window.addEventListener('beforeunload', cleanupKeys);
+
+  sendToStreamlit("streamlit:componentReady", { apiVersion: 1 });
+  sendToStreamlit("streamlit:setFrameHeight", { height: 690 });
+</script>
+</body>
+</html>

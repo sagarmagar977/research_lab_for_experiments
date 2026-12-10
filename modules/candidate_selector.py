@@ -340,6 +340,32 @@ def render_candidate_selector():
     # --- Tab 1: Crop Gallery ---
     with tab_gallery:
         st.markdown("#### All Cropped Frames in Session")
+
+        from modules.slideshow_player import render_slideshow_button_and_player
+        def _toggle_l1_cand(fname: str) -> None:
+            dst = os.path.join(cand_dir, fname)
+            if os.path.exists(dst):
+                os.remove(dst)
+            else:
+                shutil.copy2(os.path.join(crop_dir, fname), dst)
+
+        ss_all_input = [
+            {"img_path": os.path.join(crop_dir, fn), "label": fn, "filename": fn}
+            for fn in cropped_files
+        ]
+        render_slideshow_button_and_player(
+            ss_all_input,
+            f"cand_in_{selected_session}_{selected_engine}",
+            title="Input Frames Slideshow (Mark Candidates)",
+            button_label="▶ Play Input Slideshow",
+            allow_select=True,
+            selected_filenames=set(candidate_files),
+            on_toggle=_toggle_l1_cand,
+            select_label="Mark",
+            selected_label="✓ Selected",
+            badge_text="✓ CANDIDATE",
+            mutually_exclusive_keys=[f"cand_{selected_session}_{selected_engine}"],
+        )
         
         total_cropped = len(cropped_files)
         total_pages = max(1, (total_cropped + limit - 1) // limit)
@@ -464,7 +490,12 @@ def render_candidate_selector():
             {"img_path": os.path.join(cand_dir, fn), "label": fn}
             for fn in cand_list
         ]
-        render_slideshow_button_and_player(ss_cands, f"cand_{selected_session}_{selected_engine}", title="Selected Candidate Frames Slideshow")
+        render_slideshow_button_and_player(
+            ss_cands,
+            f"cand_{selected_session}_{selected_engine}",
+            title="Selected Candidate Frames Slideshow",
+            mutually_exclusive_keys=[f"cand_in_{selected_session}_{selected_engine}"],
+        )
         
         if not cand_list:
             st.info("No candidate frames have been marked yet in this session.")

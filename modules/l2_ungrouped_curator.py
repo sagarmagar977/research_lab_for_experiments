@@ -515,20 +515,137 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
 
     n_filtered = len(filtered_frames)
 
-    # Slideshow player for selected frames in the current stage
+    def _set_role(fname: str, role: str) -> None:
+        if role == "clear":
+            gt_map.pop(fname, None)
+        else:
+            gt_map[fname] = {
+                "role_type": role,
+                "is_keyframe": 1 if role in ("final", "state") else 0,
+                "annotated_at": datetime.datetime.now().isoformat(),
+                "domain_type": domain_type,
+            }
+        save_ungrouped_ground_truth(session_path, chosen_session, frames, gt_map, domain_type, is_fully_reviewed)
+
+    # Slideshow players: Input Slideshow (with Mark/Selected) + Selected Output Slideshow
     from modules.slideshow_player import render_slideshow_button_and_player
     if is_l21:
-        ss_frames = [
-            {"img_path": f["img_path"], "label": f"{f['timestamp_str'] or '--:--'} | {f['frame_filename']}"}
+        ss_in_key = f"l21_in_{chosen_session}"
+        ss_out_key = f"l21_{chosen_session}"
+        ss_in_frames = [
+            {
+                "img_path": f["img_path"],
+                "label": f"{f['timestamp_str'] or '--:--'} | {f['frame_filename']}",
+                "filename": f["frame_filename"],
+            }
+            for f in frames
+        ]
+        ss_out_frames = [
+            {
+                "img_path": f["img_path"],
+                "label": f"{f['timestamp_str'] or '--:--'} | {f['frame_filename']}",
+                "filename": f["frame_filename"],
+            }
             for f in frames if gt_map.get(f["frame_filename"], {}).get("role_type") in ("state", "final")
         ]
-        render_slideshow_button_and_player(ss_frames, f"l21_{chosen_session}", title="Level 2.1 State Frames Slideshow")
+        sel_l21_set = {fn for fn, ann in gt_map.items() if ann.get("role_type") in ("state", "final")}
+
+        def _toggle_l21(fname: str) -> None:
+            cur_r = gt_map.get(fname, {}).get("role_type", "unannotated")
+            if cur_r in ("state", "final"):
+                _set_role(fname, "clear" if cur_r == "state" else "state")
+            else:
+                _set_role(fname, "state")
+
+        sb1, sb2 = st.columns(2)
+        if sb1.button(f"▶ Play Input Slideshow ({len(ss_in_frames)})", key=f"btn_play_{ss_in_key}", disabled=(len(ss_in_frames) == 0), use_container_width=True):
+            st.session_state[f"slideshow_open_{ss_out_key}"] = False
+            st.session_state[f"slideshow_open_{ss_in_key}"] = True
+            st.session_state[f"slideshow_cur_{ss_in_key}"] = 0
+            st.session_state[f"slideshow_playing_{ss_in_key}"] = True
+            st.rerun()
+        if sb2.button(f"▶ Play Selected Slideshow ({len(ss_out_frames)})", key=f"btn_play_{ss_out_key}", disabled=(len(ss_out_frames) == 0), use_container_width=True):
+            st.session_state[f"slideshow_open_{ss_in_key}"] = False
+            st.session_state[f"slideshow_open_{ss_out_key}"] = True
+            st.session_state[f"slideshow_cur_{ss_out_key}"] = 0
+            st.session_state[f"slideshow_playing_{ss_out_key}"] = True
+            st.rerun()
+
+        render_slideshow_button_and_player(
+            ss_in_frames,
+            ss_in_key,
+            title="Level 2.1 Input Slideshow (Mark State Frames)",
+            allow_select=True,
+            selected_filenames=sel_l21_set,
+            on_toggle=_toggle_l21,
+            select_label="Mark State",
+            selected_label="✓ State Frame",
+            badge_text="📌 STATE FRAME",
+            render_button=False,
+        )
+        render_slideshow_button_and_player(
+            ss_out_frames,
+            ss_out_key,
+            title="Level 2.1 State Frames Slideshow",
+            render_button=False,
+        )
     else:
-        ss_frames = [
-            {"img_path": f["img_path"], "label": f"{f['timestamp_str'] or '--:--'} | {f['frame_filename']}"}
+        ss_in_key = f"l22_in_{chosen_session}"
+        ss_out_key = f"l22_{chosen_session}"
+        ss_in_frames = [
+            {
+                "img_path": f["img_path"],
+                "label": f"{f['timestamp_str'] or '--:--'} | {f['frame_filename']}",
+                "filename": f["frame_filename"],
+            }
+            for f in stage_frames
+        ]
+        ss_out_frames = [
+            {
+                "img_path": f["img_path"],
+                "label": f"{f['timestamp_str'] or '--:--'} | {f['frame_filename']}",
+                "filename": f["frame_filename"],
+            }
             for f in frames if gt_map.get(f["frame_filename"], {}).get("role_type") == "final"
         ]
-        render_slideshow_button_and_player(ss_frames, f"l22_{chosen_session}", title="Level 2.2 Final Keyframes Slideshow")
+        sel_l22_set = {fn for fn, ann in gt_map.items() if ann.get("role_type") == "final"}
+
+        def _toggle_l22(fname: str) -> None:
+            cur_r = gt_map.get(fname, {}).get("role_type", "unannotated")
+            _set_role(fname, "state" if cur_r == "final" else "final")
+
+        sb1, sb2 = st.columns(2)
+        if sb1.button(f"▶ Play Input Slideshow ({len(ss_in_frames)})", key=f"btn_play_{ss_in_key}", disabled=(len(ss_in_frames) == 0), use_container_width=True):
+            st.session_state[f"slideshow_open_{ss_out_key}"] = False
+            st.session_state[f"slideshow_open_{ss_in_key}"] = True
+            st.session_state[f"slideshow_cur_{ss_in_key}"] = 0
+            st.session_state[f"slideshow_playing_{ss_in_key}"] = True
+            st.rerun()
+        if sb2.button(f"▶ Play Selected Slideshow ({len(ss_out_frames)})", key=f"btn_play_{ss_out_key}", disabled=(len(ss_out_frames) == 0), use_container_width=True):
+            st.session_state[f"slideshow_open_{ss_in_key}"] = False
+            st.session_state[f"slideshow_open_{ss_out_key}"] = True
+            st.session_state[f"slideshow_cur_{ss_out_key}"] = 0
+            st.session_state[f"slideshow_playing_{ss_out_key}"] = True
+            st.rerun()
+
+        render_slideshow_button_and_player(
+            ss_in_frames,
+            ss_in_key,
+            title="Level 2.2 Input Slideshow (Mark Final Keyframes)",
+            allow_select=True,
+            selected_filenames=sel_l22_set,
+            on_toggle=_toggle_l22,
+            select_label="Mark Final",
+            selected_label="✓ Final Keyframe",
+            badge_text="🏆 FINAL KEYFRAME",
+            render_button=False,
+        )
+        render_slideshow_button_and_player(
+            ss_out_frames,
+            ss_out_key,
+            title="Level 2.2 Final Keyframes Slideshow",
+            render_button=False,
+        )
 
     # Controls: Zoom, Page Size, Page (restored across browser refreshes)
     if "l2_ug_cols" not in st.session_state and int(ui_state.get("cols_per_row", 4)) in range(2, 7):
@@ -556,18 +673,6 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         save_curator_ui_state({"pages": {stage_slot: page_num}}, sessions_root)
     with c3:
         st.markdown(f"<div style='padding-top: 28px; font-weight: 600;'>Page {page_num} of {total_pages}</div>", unsafe_allow_html=True)
-
-    def _set_role(fname: str, role: str) -> None:
-        if role == "clear":
-            gt_map.pop(fname, None)
-        else:
-            gt_map[fname] = {
-                "role_type": role,
-                "is_keyframe": 1 if role in ("final", "state") else 0,
-                "annotated_at": datetime.datetime.now().isoformat(),
-                "domain_type": domain_type,
-            }
-        save_ungrouped_ground_truth(session_path, chosen_session, frames, gt_map, domain_type, is_fully_reviewed)
 
     # Lightbox view
     lb_key = f"l2_ug_lb_{chosen_session}"
