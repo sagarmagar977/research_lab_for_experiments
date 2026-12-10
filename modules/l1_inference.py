@@ -314,66 +314,78 @@ def render_l1_inference():
         progress_bar = st.progress(0.0)
         status_text = st.empty()
         
+        from concurrent.futures import ThreadPoolExecutor
+
         headers = CSVExporter.get_headers()
         st.session_state.pop("pairwise_cache", None)
-        sliding_cache = {}
         n_pairs = len(image_paths) - 1
-        ui_step = max(1, n_pairs // 30)
-
-        # Read first frame once; reuse prev_img_rgb across pairs to halve disk reads & decodes
-        prev_bgr = read_frame_image(first_frame)
-        prev_img_rgb = cv2.cvtColor(prev_bgr, cv2.COLOR_BGR2RGB) if prev_bgr is not None else None
-        del prev_bgr
+        needed_cols_set = set(feature_columns)
+        col_indices = []
+        header_idx = {h: idx for idx, h in enumerate(headers)}
+        for col in feature_columns:
+            if col not in header_idx:
+                st.error(f"Missing required model feature: `{col}` from feature extraction pipeline.")
+                st.stop()
+            col_indices.append(header_idx[col])
 
         X_rows = []
         pair_meta = []
+        chunk_size = 32
+        max_workers = min(6, os.cpu_count() or 4)
 
-        # Loop sequentially: pair (i, i+1)
-        for i in range(n_pairs):
-            frame_a = image_paths[i]
-            frame_b = image_paths[i + 1]
-            frame_b_name = frame_b.name if not isinstance(frame_b, str) else os.path.basename(frame_b)
-            frame_a_name = frame_a.name if not isinstance(frame_a, str) else os.path.basename(frame_a)
+        # Decode first frame once; carry chunk tail across chunks so every frame is decoded once
+        first_bgr = read_frame_image(image_paths[0])
+        tail_rgb = cv2.cvtColor(first_bgr, cv2.COLOR_BGR2RGB) if first_bgr is not None else None
+        del first_bgr
 
-            if i % ui_step == 0 or i == n_pairs - 1:
-                status_text.text(f"Extracting features {i + 1}/{n_pairs}: {frame_a_name} -> {frame_b_name}...")
-                progress_bar.progress((i + 1) / max(1, n_pairs))
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            for chunk_start in range(0, n_pairs, chunk_size):
+                chunk_end = min(n_pairs, chunk_start + chunk_size)
+                status_text.text(
+                    f"Extracting features {chunk_start + 1}-{chunk_end}/{n_pairs} ({max_workers} threads)..."
+                )
+                progress_bar.progress(chunk_start / max(1, n_pairs))
 
-            curr_bgr = read_frame_image(frame_b)
-            curr_img_rgb = cv2.cvtColor(curr_bgr, cv2.COLOR_BGR2RGB) if curr_bgr is not None else None
-            del curr_bgr
+                rgb_chunk = [tail_rgb]
+                for idx in range(chunk_start + 1, chunk_end + 1):
+                    bgr = read_frame_image(image_paths[idx])
+                    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB) if bgr is not None else None
+                    del bgr
+                    rgb_chunk.append(rgb)
 
-            if prev_img_rgb is None or curr_img_rgb is None:
-                st.warning(f"Skipping unreadable frame pair: {frame_a_name} or {frame_b_name}")
-                prev_img_rgb = curr_img_rgb
-                continue
+                def _extract_pair(local_i: int):
+                    img_a_local = rgb_chunk[local_i]
+                    img_b_local = rgb_chunk[local_i + 1]
+                    if img_a_local is None or img_b_local is None:
+                        return None
+                    fa, fb, pf, _, _ = extractor.extract(
+                        img_a_local,
+                        img_b_local,
+                        cache={},
+                        compute_visuals=False,
+                        needed_cols=needed_cols_set,
+                    )
+                    all_vals = fa.to_list() + fb.to_list() + pf.to_list()
+                    return [all_vals[ci] for ci in col_indices]
 
-            fa, fb, pf, _, _ = extractor.extract(
-                prev_img_rgb, curr_img_rgb, cache=sliding_cache, compute_visuals=False
-            )
-            prev_img_rgb = curr_img_rgb
+                chunk_results = list(pool.map(_extract_pair, range(chunk_end - chunk_start)))
+                for offset, feat_row in enumerate(chunk_results):
+                    g_i = chunk_start + offset
+                    frame_b = image_paths[g_i + 1]
+                    frame_b_name = frame_b.name if not isinstance(frame_b, str) else os.path.basename(frame_b)
+                    if feat_row is None:
+                        frame_a = image_paths[g_i]
+                        frame_a_name = frame_a.name if not isinstance(frame_a, str) else os.path.basename(frame_a)
+                        st.warning(f"Skipping unreadable frame pair: {frame_a_name} or {frame_b_name}")
+                        continue
+                    X_rows.append(feat_row)
+                    pair_meta.append((g_i + 2, frame_b_name))
 
-            # Cap sliding cache so only recent frame features stay in RAM (prevents OOM on 600+ frames)
-            if len(sliding_cache) > 32:
-                for old_k in list(sliding_cache.keys())[:-16]:
-                    del sliding_cache[old_k]
+                tail_rgb = rgb_chunk[-1]
+                rgb_chunk.clear()
 
-            all_vals = fa.to_list() + fb.to_list() + pf.to_list()
-            feature_dict = dict(zip(headers, all_vals))
-
-            X_features = []
-            for col in feature_columns:
-                if col in feature_dict:
-                    X_features.append(feature_dict[col])
-                else:
-                    st.error(f"Missing required model feature: `{col}` from feature extraction pipeline.")
-                    st.stop()
-
-            X_rows.append(X_features)
-            pair_meta.append((i + 2, frame_b_name))
-
-        sliding_cache.clear()
-        del prev_img_rgb
+        del tail_rgb
+        progress_bar.progress(1.0)
 
         # Single batched predict_proba across all extracted pairs (exact same probabilities, much faster)
         if X_rows:

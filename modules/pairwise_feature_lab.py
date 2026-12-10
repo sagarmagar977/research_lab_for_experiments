@@ -1,4 +1,5 @@
 import os
+import zlib
 import cv2
 import numpy as np
 import pandas as pd
@@ -269,6 +270,42 @@ class VisualArtifacts:
     hist_grid_scores: list[float]
     edge_grid_scores: list[float]
 
+def _fast_img_hash(img: np.ndarray) -> int:
+    return zlib.crc32(memoryview(np.ascontiguousarray(img)))
+
+
+def _get_frame_ctx(img_a: np.ndarray, img_b: np.ndarray, cache: dict) -> dict:
+    ctx = cache.get("_ctx")
+    pair_ids = (id(img_a), id(img_b))
+    if ctx is not None and ctx.get("pair_ids") == pair_ids:
+        return ctx
+
+    hash_a = _fast_img_hash(img_a)
+    hash_b = _fast_img_hash(img_b)
+
+    gray_key_a = ("_gray", hash_a)
+    gray_a = cache.get(gray_key_a)
+    if gray_a is None:
+        gray_a = cv2.cvtColor(img_a, cv2.COLOR_RGB2GRAY)
+        cache[gray_key_a] = gray_a
+
+    gray_key_b = ("_gray", hash_b)
+    gray_b = cache.get(gray_key_b)
+    if gray_b is None:
+        gray_b = cv2.cvtColor(img_b, cv2.COLOR_RGB2GRAY)
+        cache[gray_key_b] = gray_b
+
+    ctx = {
+        "pair_ids": pair_ids,
+        "hash_a": hash_a,
+        "hash_b": hash_b,
+        "gray_a": gray_a,
+        "gray_b": gray_b,
+    }
+    cache["_ctx"] = ctx
+    return ctx
+
+
 @dataclass
 class ExtractorResult:
     frame_a_metrics: dict
@@ -336,13 +373,9 @@ class HistogramExtractor(BaseExtractor):
     def extract(self, img_a: np.ndarray, img_b: np.ndarray, config: PairwiseFeatureConfig, cache: dict, logs: list) -> ExtractorResult:
         t0 = time.perf_counter()
         
-        # Unique hashes for images to check cache
-        hash_a = hash(img_a.tobytes())
-        hash_b = hash(img_b.tobytes())
-        
-        # Grayscale conversions for entropy
-        gray_a = cv2.cvtColor(img_a, cv2.COLOR_RGB2GRAY)
-        gray_b = cv2.cvtColor(img_b, cv2.COLOR_RGB2GRAY)
+        ctx = _get_frame_ctx(img_a, img_b, cache)
+        hash_a, hash_b = ctx["hash_a"], ctx["hash_b"]
+        gray_a, gray_b = ctx["gray_a"], ctx["gray_b"]
         
         # Calculate single frame metrics (entropy, brightness, contrast)
         def get_frame_metrics(img, gray, img_hash):
@@ -537,16 +570,18 @@ class HistogramExtractor(BaseExtractor):
         )
 
 class EdgeExtractor(BaseExtractor):
-    def get_canny_edges(self, img, blur_size_str, canny_low, canny_high):
-        gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+    def get_canny_edges_from_gray(self, gray, blur_size_str, canny_low, canny_high):
         if blur_size_str != "None":
             try:
                 k = int(blur_size_str.split("x")[0])
                 gray = cv2.GaussianBlur(gray, (k, k), 0)
             except Exception:
                 pass
-        edges = cv2.Canny(gray, canny_low, canny_high)
-        return edges
+        return cv2.Canny(gray, canny_low, canny_high)
+
+    def get_canny_edges(self, img, blur_size_str, canny_low, canny_high):
+        gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+        return self.get_canny_edges_from_gray(gray, blur_size_str, canny_low, canny_high)
 
     def get_grid_cells(self, shape, grid_size):
         h, w = shape[:2]
@@ -563,8 +598,9 @@ class EdgeExtractor(BaseExtractor):
     def extract(self, img_a: np.ndarray, img_b: np.ndarray, config: PairwiseFeatureConfig, cache: dict, logs: list) -> ExtractorResult:
         t0 = time.perf_counter()
         
-        hash_a = hash(img_a.tobytes())
-        hash_b = hash(img_b.tobytes())
+        ctx = _get_frame_ctx(img_a, img_b, cache)
+        hash_a, hash_b = ctx["hash_a"], ctx["hash_b"]
+        gray_a, gray_b = ctx["gray_a"], ctx["gray_b"]
         
         edge_key_a = ("edges", hash_a, config.edge_blur, config.canny_low, config.canny_high)
         edge_key_b = ("edges", hash_b, config.edge_blur, config.canny_low, config.canny_high)
@@ -574,14 +610,14 @@ class EdgeExtractor(BaseExtractor):
             logs.append(f"[Edge] Frame A edges cache HIT")
             edges_a = cache[edge_key_a]
         else:
-            edges_a = self.get_canny_edges(img_a, config.edge_blur, config.canny_low, config.canny_high)
+            edges_a = self.get_canny_edges_from_gray(gray_a, config.edge_blur, config.canny_low, config.canny_high)
             cache[edge_key_a] = edges_a
             
         if edge_key_b in cache:
             logs.append(f"[Edge] Frame B edges cache HIT")
             edges_b = cache[edge_key_b]
         else:
-            edges_b = self.get_canny_edges(img_b, config.edge_blur, config.canny_low, config.canny_high)
+            edges_b = self.get_canny_edges_from_gray(gray_b, config.edge_blur, config.canny_low, config.canny_high)
             cache[edge_key_b] = edges_b
             
         density_a = float(np.sum(edges_a == 255) / edges_a.size)
@@ -653,18 +689,17 @@ class SSIMExtractor(BaseExtractor):
     def extract(self, img_a: np.ndarray, img_b: np.ndarray, config: PairwiseFeatureConfig, cache: dict, logs: list) -> ExtractorResult:
         t0 = time.perf_counter()
         
-        hash_a = hash(img_a.tobytes())
-        hash_b = hash(img_b.tobytes())
+        ctx = _get_frame_ctx(img_a, img_b, cache)
+        hash_a, hash_b = ctx["hash_a"], ctx["hash_b"]
+        gray_a, gray_b = ctx["gray_a"], ctx["gray_b"]
+        compute_visuals = cache.get("_compute_visuals", True)
         
         ssim_key = ("ssim", hash_a, hash_b, config.ssim_win_size, config.ssim_gaussian)
         
-        # Calculate MAD (always computed, not cached separately but lightweight)
-        mad = float(np.mean(np.abs(img_a.astype(np.float32) - img_b.astype(np.float32))))
+        # Calculate MAD in uint8 C-SIMD (identical to float32 abs diff mean without 48MB allocation)
+        mad = float(np.mean(cv2.absdiff(img_a, img_b)))
         
-        gray_a = cv2.cvtColor(img_a, cv2.COLOR_RGB2GRAY)
-        gray_b = cv2.cvtColor(img_b, cv2.COLOR_RGB2GRAY)
-        
-        if ssim_key in cache:
+        if compute_visuals and ssim_key in cache:
             logs.append(f"[SSIM] Structural similarity cache HIT")
             score, ssim_map = cache[ssim_key]
         else:
@@ -680,7 +715,8 @@ class SSIMExtractor(BaseExtractor):
                 gaussian_weights=config.ssim_gaussian,
                 full=True
             )
-            cache[ssim_key] = (score, ssim_map)
+            if compute_visuals:
+                cache[ssim_key] = (score, ssim_map)
             
         pairwise_res = {
             "ssim_mean": float(score),
@@ -700,56 +736,93 @@ class SSIMExtractor(BaseExtractor):
         )
 
 class MorphologyExtractor(BaseExtractor):
-    def get_text_occupancy_mask(self, img, threshold, kernel_size, iterations, min_area):
-        gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+    def _dilate_from_gray(self, gray, threshold, kernel_size, iterations):
         mean_val = np.mean(gray)
-        
         if mean_val < 127:
-            # Dark background (black tablet / dark IDE): text is brighter than background
             thresh_type = cv2.THRESH_BINARY
             thresh_val = 255 - threshold if threshold < 128 else threshold
         else:
-            # Light background (white paper / light slides): text is darker than background
             thresh_type = cv2.THRESH_BINARY_INV
             thresh_val = threshold
 
         _, binary = cv2.threshold(gray, thresh_val, 255, thresh_type)
         kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (kernel_size, kernel_size))
-        dilated = cv2.dilate(binary, kernel, iterations=iterations)
-        
-        num_labels, labels, stats, centroids = cv2.connectedComponentsWithStats(dilated)
-        mask = np.zeros_like(dilated)
-        for i in range(1, num_labels):
-            if stats[i, cv2.CC_STAT_AREA] >= min_area:
-                mask[labels == i] = 255
-        return mask
+        return cv2.dilate(binary, kernel, iterations=iterations)
+
+    def get_text_occupancy_mask(self, img, threshold, kernel_size, iterations, min_area):
+        gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY)
+        dilated = self._dilate_from_gray(gray, threshold, kernel_size, iterations)
+        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(dilated)
+        if num_labels <= 1:
+            return np.zeros_like(dilated)
+        keep = stats[:, cv2.CC_STAT_AREA] >= min_area
+        keep[0] = False
+        return (keep[labels] * np.uint8(255))
+
+    def get_text_occupancy_from_gray(self, gray, threshold, kernel_size, iterations, min_area):
+        dilated = self._dilate_from_gray(gray, threshold, kernel_size, iterations)
+        num_labels, _, stats, _ = cv2.connectedComponentsWithStats(dilated)
+        if num_labels <= 1:
+            return 0.0
+        areas = stats[1:, cv2.CC_STAT_AREA]
+        return float(np.sum(areas[areas >= min_area]) / dilated.size)
 
     def extract(self, img_a: np.ndarray, img_b: np.ndarray, config: PairwiseFeatureConfig, cache: dict, logs: list) -> ExtractorResult:
         t0 = time.perf_counter()
         
-        hash_a = hash(img_a.tobytes())
-        hash_b = hash(img_b.tobytes())
+        ctx = _get_frame_ctx(img_a, img_b, cache)
+        hash_a, hash_b = ctx["hash_a"], ctx["hash_b"]
+        gray_a, gray_b = ctx["gray_a"], ctx["gray_b"]
+        compute_visuals = cache.get("_compute_visuals", True)
         
-        morph_key_a = ("morph_mask", hash_a, config.text_thresh, config.text_kernel, config.text_iterations, config.text_min_area)
-        # Morphology text masks caching
-        if morph_key_a in cache:
-            logs.append(f"[Morphology] Frame A mask cache HIT")
-            mask_a = cache[morph_key_a]
+        if compute_visuals:
+            morph_key_a = ("morph_mask", hash_a, config.text_thresh, config.text_kernel, config.text_iterations, config.text_min_area)
+            if morph_key_a in cache:
+                logs.append(f"[Morphology] Frame A mask cache HIT")
+                mask_a = cache[morph_key_a]
+            else:
+                dilated_a = self._dilate_from_gray(gray_a, config.text_thresh, config.text_kernel, config.text_iterations)
+                num_labels_a, labels_a, stats_a, _ = cv2.connectedComponentsWithStats(dilated_a)
+                if num_labels_a <= 1:
+                    mask_a = np.zeros_like(dilated_a)
+                else:
+                    keep_a = stats_a[:, cv2.CC_STAT_AREA] >= config.text_min_area
+                    keep_a[0] = False
+                    mask_a = (keep_a[labels_a] * np.uint8(255))
+                cache[morph_key_a] = mask_a
+
+            morph_key_b = ("morph_mask", hash_b, config.text_thresh, config.text_kernel, config.text_iterations, config.text_min_area)
+            if morph_key_b in cache:
+                logs.append(f"[Morphology] Frame B mask cache HIT")
+                mask_b = cache[morph_key_b]
+            else:
+                dilated_b = self._dilate_from_gray(gray_b, config.text_thresh, config.text_kernel, config.text_iterations)
+                num_labels_b, labels_b, stats_b, _ = cv2.connectedComponentsWithStats(dilated_b)
+                if num_labels_b <= 1:
+                    mask_b = np.zeros_like(dilated_b)
+                else:
+                    keep_b = stats_b[:, cv2.CC_STAT_AREA] >= config.text_min_area
+                    keep_b[0] = False
+                    mask_b = (keep_b[labels_b] * np.uint8(255))
+                cache[morph_key_b] = mask_b
+
+            occ_a = float(np.sum(mask_a == 255) / mask_a.size)
+            occ_b = float(np.sum(mask_b == 255) / mask_b.size)
+            visuals_out = {"text_mask_a": mask_a, "text_mask_b": mask_b}
         else:
-            mask_a = self.get_text_occupancy_mask(img_a, config.text_thresh, config.text_kernel, config.text_iterations, config.text_min_area)
-            cache[morph_key_a] = mask_a
+            occ_key_a = ("morph_occ", hash_a, config.text_thresh, config.text_kernel, config.text_iterations, config.text_min_area)
+            occ_a = cache.get(occ_key_a)
+            if occ_a is None:
+                occ_a = self.get_text_occupancy_from_gray(gray_a, config.text_thresh, config.text_kernel, config.text_iterations, config.text_min_area)
+                cache[occ_key_a] = occ_a
+
+            occ_key_b = ("morph_occ", hash_b, config.text_thresh, config.text_kernel, config.text_iterations, config.text_min_area)
+            occ_b = cache.get(occ_key_b)
+            if occ_b is None:
+                occ_b = self.get_text_occupancy_from_gray(gray_b, config.text_thresh, config.text_kernel, config.text_iterations, config.text_min_area)
+                cache[occ_key_b] = occ_b
+            visuals_out = {}
             
-        morph_key_b = ("morph_mask", hash_b, config.text_thresh, config.text_kernel, config.text_iterations, config.text_min_area)
-        if morph_key_b in cache:
-            logs.append(f"[Morphology] Frame B mask cache HIT")
-            mask_b = cache[morph_key_b]
-        else:
-            mask_b = self.get_text_occupancy_mask(img_b, config.text_thresh, config.text_kernel, config.text_iterations, config.text_min_area)
-            cache[morph_key_b] = mask_b
-            
-        occ_a = float(np.sum(mask_a == 255) / mask_a.size)
-        occ_b = float(np.sum(mask_b == 255) / mask_b.size)
-        
         whole_diff = abs(occ_a - occ_b)
         
         fm_a = {"text_occupancy": occ_a}
@@ -766,7 +839,7 @@ class MorphologyExtractor(BaseExtractor):
             frame_a_metrics=fm_a,
             frame_b_metrics=fm_b,
             pairwise_metrics=pairwise_res,
-            visuals={"text_mask_a": mask_a, "text_mask_b": mask_b}
+            visuals=visuals_out
         )
 
 # ==========================================
@@ -781,12 +854,30 @@ class PairwiseFeatureExtractor:
     def register_extractor(self, extractor: BaseExtractor):
         self.extractors.append(extractor)
         
+    def _extractor_needed(self, ext: BaseExtractor, needed_cols: set | None) -> bool:
+        if not needed_cols:
+            return True
+        low_cols = {c.lower() for c in needed_cols}
+        if isinstance(ext, HistogramExtractor):
+            return any(
+                "rgb_hist" in c or "gray_hist" in c or "brightness" in c or "contrast" in c or "entropy" in c
+                for c in low_cols
+            )
+        if isinstance(ext, EdgeExtractor):
+            return any("edge" in c for c in low_cols)
+        if isinstance(ext, SSIMExtractor):
+            return any("ssim" in c or c == "mean_absolute_difference" for c in low_cols)
+        if isinstance(ext, MorphologyExtractor):
+            return any("text_occupancy" in c for c in low_cols)
+        return True
+
     def extract(
         self,
         img_a: np.ndarray,
         img_b: np.ndarray,
         cache: dict | None = None,
         compute_visuals: bool = True,
+        needed_cols: set | None = None,
     ) -> tuple[FrameFeatures, FrameFeatures, PairwiseFeatures, VisualArtifacts | None, list[str]]:
         t_start = time.perf_counter()
         
@@ -794,6 +885,7 @@ class PairwiseFeatureExtractor:
             if "pairwise_cache" not in st.session_state:
                 st.session_state["pairwise_cache"] = {}
             cache = st.session_state["pairwise_cache"]
+        cache["_compute_visuals"] = compute_visuals
         
         logs = []
         logs.append(f"[System] Starting pairwise feature extraction pipeline...")
@@ -811,8 +903,10 @@ class PairwiseFeatureExtractor:
         pairwise_dict = {}
         visuals_dict = {}
         
-        # 2. Run all registered extractors
+        # 2. Run needed registered extractors
         for ext in self.extractors:
+            if not self._extractor_needed(ext, needed_cols):
+                continue
             try:
                 res = ext.extract(img_a, img_b_aligned, self.config, cache, logs)
                 frame_a_dict.update(res.frame_a_metrics)
