@@ -113,11 +113,29 @@
   let selectedLabel = "✓ Selected";
   let badgeText = "✓ SELECTED";
   let cur = 0;
-  let playing = true;
+  let playing = false;
   let fpsVal = 1.0;
   let intervalMs = 1000;
   let timer = null;
   let initialized = false;
+  let preloadedSrcKey = "";
+
+  function preloadSlides(list) {
+    const key = list.length ? `${list.length}:${list[0].filename}:${list[list.length - 1].filename}` : "";
+    if (!key || key === preloadedSrcKey) return;
+    preloadedSrcKey = key;
+    let i = 0;
+    function pump() {
+      const end = Math.min(list.length, i + 8);
+      for (; i < end; i++) {
+        const im = new Image();
+        im.src = list[i].src;
+        if (im.decode) im.decode().catch(() => {});
+      }
+      if (i < list.length) setTimeout(pump, 16);
+    }
+    pump();
+  }
 
   function sendToStreamlit(type, extra) {
     window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type: type }, extra || {}), "*");
@@ -283,9 +301,11 @@
 
     if (!initialized) {
       cur = Number(args.initial_idx || 0);
-      playing = args.initial_playing !== undefined ? !!args.initial_playing : true;
+      playing = args.initial_playing !== undefined ? !!args.initial_playing : false;
       initialized = true;
     }
+
+    preloadSlides(slides);
 
     document.getElementById('ss-shortcuts').innerText = allowSelect
       ? "Shortcuts: Space = Play/Pause  |  ← / → = Prev / Next  |  S = Mark / Unmark  |  Esc = Close"

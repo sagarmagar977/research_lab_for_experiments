@@ -562,13 +562,13 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
             st.session_state[f"slideshow_open_{ss_out_key}"] = False
             st.session_state[f"slideshow_open_{ss_in_key}"] = True
             st.session_state[f"slideshow_cur_{ss_in_key}"] = 0
-            st.session_state[f"slideshow_playing_{ss_in_key}"] = True
+            st.session_state[f"slideshow_playing_{ss_in_key}"] = False
             st.rerun()
         if sb2.button(f"▶ Play Selected Slideshow ({len(ss_out_frames)})", key=f"btn_play_{ss_out_key}", disabled=(len(ss_out_frames) == 0), use_container_width=True):
             st.session_state[f"slideshow_open_{ss_in_key}"] = False
             st.session_state[f"slideshow_open_{ss_out_key}"] = True
             st.session_state[f"slideshow_cur_{ss_out_key}"] = 0
-            st.session_state[f"slideshow_playing_{ss_out_key}"] = True
+            st.session_state[f"slideshow_playing_{ss_out_key}"] = False
             st.rerun()
 
         render_slideshow_button_and_player(
@@ -619,13 +619,13 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
             st.session_state[f"slideshow_open_{ss_out_key}"] = False
             st.session_state[f"slideshow_open_{ss_in_key}"] = True
             st.session_state[f"slideshow_cur_{ss_in_key}"] = 0
-            st.session_state[f"slideshow_playing_{ss_in_key}"] = True
+            st.session_state[f"slideshow_playing_{ss_in_key}"] = False
             st.rerun()
         if sb2.button(f"▶ Play Selected Slideshow ({len(ss_out_frames)})", key=f"btn_play_{ss_out_key}", disabled=(len(ss_out_frames) == 0), use_container_width=True):
             st.session_state[f"slideshow_open_{ss_in_key}"] = False
             st.session_state[f"slideshow_open_{ss_out_key}"] = True
             st.session_state[f"slideshow_cur_{ss_out_key}"] = 0
-            st.session_state[f"slideshow_playing_{ss_out_key}"] = True
+            st.session_state[f"slideshow_playing_{ss_out_key}"] = False
             st.rerun()
 
         render_slideshow_button_and_player(

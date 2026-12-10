@@ -56,7 +56,7 @@ def render_slideshow_button_and_player(
                     st.session_state[f"slideshow_open_{other_k}"] = False
             st.session_state[play_key] = True
             st.session_state[cur_key] = 0
-            st.session_state[playing_key] = True
+            st.session_state[playing_key] = False
             st.rerun()
 
     if not st.session_state.get(play_key, False) or n_frames == 0:
@@ -120,7 +120,7 @@ def render_slideshow_button_and_player(
         fps_val=fps_val,
         interval_ms=interval_ms,
         initial_idx=int(st.session_state.get(cur_key, 0)),
-        initial_playing=bool(st.session_state.get(playing_key, True)),
+        initial_playing=bool(st.session_state.get(playing_key, False)),
         key=f"ss_comp_{state_key}",
     )
 
