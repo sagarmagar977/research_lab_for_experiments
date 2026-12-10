@@ -1,7 +1,7 @@
 """
 Shared full-page Slideshow Player component for Streamlit modules.
 Supports 0.5, 1, 2, 3, and 4 FPS playback, Pause/Play, Prev/Next, Close (X),
-keyboard shortcuts (Space, Left/Right, M, Esc), and optional Mark/Select toggling.
+keyboard shortcuts (Space, Left/Right, S, Esc), and optional Mark/Select toggling.
 """
 
 import os

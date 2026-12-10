@@ -248,7 +248,7 @@
       e.preventDefault();
       e.stopPropagation();
       prevSlide();
-    } else if ((e.key === 'm' || e.key === 'M') && allowSelect) {
+    } else if ((e.key === 's' || e.key === 'S') && allowSelect) {
       e.preventDefault();
       e.stopPropagation();
       toggleSelect();
@@ -288,7 +288,7 @@
     }
 
     document.getElementById('ss-shortcuts').innerText = allowSelect
-      ? "Shortcuts: Space = Play/Pause  |  ← / → = Prev / Next  |  M = Mark / Unmark  |  Esc = Close"
+      ? "Shortcuts: Space = Play/Pause  |  ← / → = Prev / Next  |  S = Mark / Unmark  |  Esc = Close"
       : "Shortcuts: Space = Play/Pause  |  ← / → = Prev / Next  |  Esc = Close";
 
     render();
@@ -309,3 +309,4 @@
 </script>
 </body>
 </html>
+
