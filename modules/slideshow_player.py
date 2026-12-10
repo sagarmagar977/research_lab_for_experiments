@@ -42,10 +42,12 @@ def render_slideshow_button_and_player(
     # Top bar: Title + FPS selector + Close (X) button
     st.markdown("---")
     top_l, top_fps, top_x = st.columns([3, 1.5, 0.7])
-    with top_l:
-        st.markdown(f"### {title} ({n_frames} frames)")
     with top_fps:
-        fps = st.selectbox("Speed (FPS)", [1, 2, 3, 4], index=0, format_func=lambda x: f"{x} FPS", key=f"fps_{state_key}")
+        fps = st.selectbox("Speed (FPS)", [0.5, 1, 2, 3, 4], index=1, format_func=lambda x: f"{x} FPS", key=f"fps_{state_key}")
+    total_est_sec = n_frames / max(0.1, float(fps))
+    est_m, est_s = divmod(int(round(total_est_sec)), 60)
+    with top_l:
+        st.markdown(f"### {title} ({n_frames} frames · {est_m:02d}:{est_s:02d} @ {fps} FPS)")
     with top_x:
         st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
         if st.button("✕", key=f"btn_close_{state_key}", use_container_width=True, help="Close Slideshow"):
@@ -74,7 +76,8 @@ def render_slideshow_button_and_player(
         return
 
     slides_json = json.dumps(slides)
-    interval_ms = int(1000 / max(1, int(fps)))
+    fps_val = float(fps)
+    interval_ms = int(round(1000.0 / max(0.1, fps_val)))
 
     components.html(
         f"""
@@ -98,14 +101,24 @@ def render_slideshow_button_and_player(
           const slides = {slides_json};
           let cur = 0;
           let playing = true;
+          const fpsVal = {fps_val};
           const intervalMs = {interval_ms};
           let timer = null;
 
+          function fmtTime(sec) {{
+            const s = Math.max(0, Math.round(sec));
+            const m = Math.floor(s / 60);
+            const r = s % 60;
+            return `${{String(m).padStart(2, '0')}}:${{String(r).padStart(2, '0')}}`;
+          }}
           function render() {{
             if (!slides.length) return;
             const s = slides[cur];
+            const curSec = (cur + 1) / fpsVal;
+            const totSec = slides.length / fpsVal;
             document.getElementById('ss-img').src = s.src;
-            document.getElementById('ss-caption').innerText = `Frame ${{s.idx}} / ${{slides.length}}  —  ${{s.label}}`;
+            document.getElementById('ss-caption').innerText =
+              `Frame ${{s.idx}} / ${{slides.length}}  —  ${{s.label}}  |  ⏱ ${{fmtTime(curSec)}} / ${{fmtTime(totSec)}} (${{fpsVal}} FPS)`;
           }}
           function nextSlide() {{
             cur = (cur + 1) % slides.length;
