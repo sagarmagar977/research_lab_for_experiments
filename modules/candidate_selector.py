@@ -80,9 +80,35 @@ def render_candidate_selector():
         if saved_c_sess in session_dirs:
             st.session_state["sel_sess_cand"] = saved_c_sess
 
-    col_s1, col_s2 = st.columns(2)
+    def _is_l1_reviewed(sess_dir: str) -> bool:
+        meta_p = os.path.join(sess_dir, "l1_curation_meta.json")
+        if not os.path.isfile(meta_p):
+            return False
+        try:
+            with open(meta_p, "r", encoding="utf-8") as f:
+                return bool(json.load(f).get("is_fully_reviewed", False))
+        except Exception:
+            return False
+
+    def _set_l1_reviewed(sess_dir: str, reviewed: bool) -> None:
+        meta_p = os.path.join(sess_dir, "l1_curation_meta.json")
+        payload = {
+            "is_fully_reviewed": bool(reviewed),
+            "updated_at": datetime.datetime.now().isoformat(),
+        }
+        with open(meta_p, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+
+    l1_reviewed_map = {s: _is_l1_reviewed(os.path.join(sessions_root, s)) for s in session_dirs}
+
+    col_s1, col_s2, col_s3 = st.columns([1.6, 1.2, 1.0])
     with col_s1:
-        selected_session = st.selectbox("Select Session", session_dirs, key="sel_sess_cand")
+        selected_session = st.selectbox(
+            "Select Session",
+            session_dirs,
+            format_func=lambda s: f"✅ {s}" if l1_reviewed_map.get(s) else s,
+            key="sel_sess_cand",
+        )
     if cand_ui_state.get("cand_selected_session") != selected_session:
         save_curator_ui_state({"cand_selected_session": selected_session}, sessions_root)
         
@@ -107,6 +133,19 @@ def render_candidate_selector():
     with col_s2:
         selected_engine = st.radio("Select Crop Source Engine", available_engines, index=eng_idx, horizontal=True, key=eng_key)
         st.session_state["sel_eng_cand"] = selected_engine
+
+    with col_s3:
+        st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
+        cur_rev = l1_reviewed_map.get(selected_session, False)
+        new_rev = st.checkbox(
+            "Session Fully Reviewed",
+            value=cur_rev,
+            key=f"cand_rev_{selected_session}",
+            help="Check when all candidate frames in this session have been reviewed.",
+        )
+        if new_rev != cur_rev:
+            _set_l1_reviewed(session_path, new_rev)
+            st.rerun()
         
     crop_dir_name = "v3_crops" if selected_engine == "PP-OCRv3" else "v4_crops"
     cand_dir_name = "v3_candidate_frames" if selected_engine == "PP-OCRv3" else "v4_candidate_frames"
