@@ -69,9 +69,15 @@ if os.path.exists(SETTINGS_FILE):
     try:
         with open(SETTINGS_FILE, "r") as f:
             saved = json.load(f)
-            # Handle root-level select module
+            # Handle root-level select module (migrate legacy L2.1/L2.2 names)
             if "selected_module" in saved:
-                saved_settings["selected_module"] = saved["selected_module"]
+                _mod_alias = {
+                    "Level 2.1 State Selector": "Level 2 State Selector",
+                    "Level 2.2 Final Selector": "Level 3 Final Selector",
+                }
+                saved_settings["selected_module"] = _mod_alias.get(
+                    saved["selected_module"], saved["selected_module"]
+                )
             # Handle ocr_module_settings
             if "ocr_module_settings" in saved and isinstance(saved["ocr_module_settings"], dict):
                 for k, v in saved["ocr_module_settings"].items():
@@ -542,8 +548,8 @@ modules_options = [
     "Batch Dataset Generator",
     "L1 Inference",
     "Dataset Combiner",
-    "Level 2.1 State Selector",
-    "Level 2.2 Final Selector"
+    "Level 2 State Selector",
+    "Level 3 Final Selector"
 ]
 
 if "selected_module" not in st.session_state or st.session_state["selected_module"] not in modules_options:
@@ -571,8 +577,8 @@ if selected_module not in (
     "Batch Dataset Generator",
     "L1 Inference",
     "Dataset Combiner",
-    "Level 2.1 State Selector",
-    "Level 2.2 Final Selector",
+    "Level 2 State Selector",
+    "Level 3 Final Selector",
     "Level 2 Grouping Lab (Legacy)",
     "Level 2.2 Keyframe Lab (Legacy)",
     "L2.2 Supervised Pilot (Legacy)"
@@ -815,11 +821,11 @@ elif selected_module == "L1 Inference":
     render_l1_inference()
 elif selected_module == "Dataset Combiner":
     render_dataset_combiner()
-elif selected_module == "Level 2.1 State Selector":
+elif selected_module == "Level 2 State Selector":
     from modules.l2_ungrouped_curator import render_ungrouped_keyframe_curator
-    render_ungrouped_keyframe_curator(forced_stage="2.1")
-elif selected_module == "Level 2.2 Final Selector":
+    render_ungrouped_keyframe_curator(forced_stage="2")
+elif selected_module == "Level 3 Final Selector":
     from modules.l2_ungrouped_curator import render_ungrouped_keyframe_curator
-    render_ungrouped_keyframe_curator(forced_stage="2.2")
+    render_ungrouped_keyframe_curator(forced_stage="3")
 
 

@@ -66,10 +66,10 @@
 13. **Chapters 1–7 (CV/ML Reference Structure — matches Girija reference thesis):**
     - **Chapter 1: Introduction** (Background, Statement of the Problem, Significance, Rationale, Scope and Limitations, Research Questions, Objectives, Organization of the Thesis)
     - **Chapter 2: Literature Review** (Thematic/chronological review of prior frame-selection & video-summarization work, Comparative Analysis Table, Identification of Research Gap, Alignment with Current Study)
-    - **Chapter 3: Research Methodology** (Research Design, Data Collection & Curation Pipeline, Active 3-Tier Architecture `L1 → L2.1 → L2.2`, Feature Engineering, Model Families, Leakage-Free `StratifiedGroupKFold` Protocol, Evaluation Metrics with mathematical formulas)
-    - **Chapter 4: System Design and Architecture** (Design Objectives, High-Level 3-Tier Architecture Diagram, Design Decisions & Rejected Alternatives [crop-free, grouping-independent], Activity/Sequence Diagrams, Module Interactions, Hardware & Software Requirements)
-    - **Chapter 5: System Implementation** (Preprocessing & Frame Extraction, L1 Inference Optimization, L2.1 & L2.2 Training Pipeline, Interactive Streamlit Research Lab & Live Inference Web App, Pseudo-code)
-    - **Chapter 6: Results and Discussion** (Experimental Setup, Functional/Integration Testing Tables, L1/L2.1/L2.2 Quantitative Results, Ablation Studies, Domain-Specific & Cross-Domain Analysis, End-to-End Evaluation, Confusion Matrices & Plots, Qualitative Visual Validation, Research Questions Discussion, Comparison with Prior Studies)
+    - **Chapter 3: Research Methodology** (Research Design, Data Collection & Curation Pipeline, Active 3-Level Architecture `L1 → L2 → L3`, Feature Engineering, Model Families, Leakage-Free `StratifiedGroupKFold` Protocol, Evaluation Metrics with mathematical formulas)
+    - **Chapter 4: System Design and Architecture** (Design Objectives, High-Level 3-Level Architecture Diagram, Design Decisions & Rejected Alternatives [crop-free, grouping-independent], Activity/Sequence Diagrams, Module Interactions, Hardware & Software Requirements)
+    - **Chapter 5: System Implementation** (Preprocessing & Frame Extraction, L1 Inference Optimization, L2 & L3 Training Pipeline, Interactive Streamlit Research Lab & Live Inference Web App, Pseudo-code)
+    - **Chapter 6: Results and Discussion** (Experimental Setup, Functional/Integration Testing Tables, L1/L2/L3 Quantitative Results, Ablation Studies, Domain-Specific & Cross-Domain Analysis, End-to-End Evaluation, Confusion Matrices & Plots, Qualitative Visual Validation, Research Questions Discussion, Comparison with Prior Studies)
     - **Chapter 7: Conclusion and Future Work** (Summary, Key Contributions, Achievement of Objectives, Practical Implications, Future Work, Final Conclusion)
 14. **References**
 15. **Appendices** (UI Screenshots, Sample Keyframe Outputs, Glossary)
@@ -93,3 +93,4 @@
   - Only cite real, verified papers and real experimental numbers observed in this project.
 - **Binding (Physical Submission):**
   - Tape binding for initial submission; Black Hard binding after defense.
+

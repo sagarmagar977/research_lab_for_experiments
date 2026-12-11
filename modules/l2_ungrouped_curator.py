@@ -1,8 +1,8 @@
 """
-Ungrouped Manual Keyframe Curator (Main Level 2 Workflow).
+Ungrouped Manual Keyframe Curator (Level 2 State & Level 3 Final Workflow).
 
 Annotates Level 1 candidate frames directly in chronological order without
-requiring Level 2.1 grouping (`grouping_runs.json`) or `GroupingEngine`.
+grouping (`grouping_runs.json` / `GroupingEngine`).
 """
 
 import datetime
@@ -343,14 +343,14 @@ def _create_ungrouped_export_zip(
 
 
 def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> None:
-    if forced_stage == "2.1":
-        st.markdown("### Level 2.1 — State-Frame Selector")
-    elif forced_stage == "2.2":
-        st.markdown("### Level 2.2 — Final-Keyframe Selector")
+    if forced_stage in ("2", "2.1"):
+        st.markdown("### Level 2 — State-Frame Selector")
+    elif forced_stage in ("3", "2.2"):
+        st.markdown("### Level 3 — Final-Keyframe Selector")
     else:
-        st.markdown("### Main Level 2: Ungrouped Manual Keyframe Curator")
+        st.markdown("### Level 2 & Level 3: Manual Keyframe Curator")
     st.caption(
-        "Direct chronological curation of Level 1 candidate frames without Level 2.1 grouping. "
+        "Direct chronological curation of Level 1 candidate frames (grouping-independent). "
         "Unannotated frames remain unlabeled until explicitly marked."
     )
 
@@ -420,20 +420,20 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
     except Exception:
         pass
 
-    if forced_stage in ("2.1", "2.2"):
-        is_l21 = (forced_stage == "2.1")
+    if forced_stage in ("2", "2.1", "3", "2.2"):
+        is_l21 = forced_stage in ("2", "2.1")
     else:
         stage_tab = st.radio(
-            "Sequential Level 2 Stage",
+            "Sequential Stage",
             [
-                "Level 2.1 — State-Frame Selector",
-                "Level 2.2 — Final-Keyframe Selector",
+                "Level 2 — State-Frame Selector",
+                "Level 3 — Final-Keyframe Selector",
             ],
             index=0,
             horizontal=True,
             key=f"l2_stage_tab_{chosen_session}",
         )
-        is_l21 = stage_tab.startswith("Level 2.1")
+        is_l21 = stage_tab.startswith("Level 2")
 
     # Stage-specific summary metrics
     n_total = len(frames)
@@ -448,7 +448,7 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         m3.metric("Unmarked", n_total - n_l21_state)
     else:
         m1, m2, m3 = st.columns(3)
-        m1.metric("L2.1 State Frames", n_l21_state)
+        m1.metric("L2 State Frames", n_l21_state)
         m2.metric("Final Keyframes", n_final)
         m3.metric("Not Final", n_state)
 
@@ -462,16 +462,17 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         vf1, vf2, vf3 = st.columns(3)
         view_key = f"l21_view_{chosen_session}"
         if view_key not in st.session_state:
-            st.session_state[view_key] = saved_views.get(stage_slot, "All L1 Frames")
+            saved_v = saved_views.get(stage_slot, "All L1 Frames")
+            st.session_state[view_key] = "L2 State Frames" if saved_v == "L2.1 State Frames" else saved_v
         if vf1.button(f"All L1 Frames ({n_total})", key="l21_v_all", use_container_width=True,
                       type="primary" if st.session_state[view_key] == "All L1 Frames" else "secondary"):
             st.session_state[view_key] = "All L1 Frames"
             save_curator_ui_state({"views": {stage_slot: "All L1 Frames"}}, sessions_root)
             st.rerun()
-        if vf2.button(f"L2.1 State Frames ({n_l21_state})", key="l21_v_st", use_container_width=True,
-                      type="primary" if st.session_state[view_key] == "L2.1 State Frames" else "secondary"):
-            st.session_state[view_key] = "L2.1 State Frames"
-            save_curator_ui_state({"views": {stage_slot: "L2.1 State Frames"}}, sessions_root)
+        if vf2.button(f"L2 State Frames ({n_l21_state})", key="l21_v_st", use_container_width=True,
+                      type="primary" if st.session_state[view_key] == "L2 State Frames" else "secondary"):
+            st.session_state[view_key] = "L2 State Frames"
+            save_curator_ui_state({"views": {stage_slot: "L2 State Frames"}}, sessions_root)
             st.rerun()
         if vf3.button(f"Non-State ({n_l21_non})", key="l21_v_non", use_container_width=True,
                       type="primary" if st.session_state[view_key] == "Non-State" else "secondary"):
@@ -480,7 +481,7 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
             st.rerun()
 
         active_view = st.session_state[view_key]
-        if active_view == "L2.1 State Frames":
+        if active_view in ("L2 State Frames", "L2.1 State Frames"):
             filtered_frames = [f for f in stage_frames if gt_map.get(f["frame_filename"], {}).get("role_type") in ("state", "final")]
         elif active_view == "Non-State":
             filtered_frames = [f for f in stage_frames if gt_map.get(f["frame_filename"], {}).get("role_type") not in ("state", "final")]
@@ -488,18 +489,19 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
             filtered_frames = stage_frames
     else:
         st.info(
-            "**Level 2.2 (Final-Keyframe Selector):** Input = only the State frames selected in Level 2.1. "
+            "**Level 3 (Final-Keyframe Selector):** Input = only the State frames selected in Level 2. "
             "Previously selected `Final` frames remain labeled `Final`."
         )
         stage_frames = [f for f in frames if gt_map.get(f["frame_filename"], {}).get("role_type") in ("state", "final")]
         vf1, vf2, vf3 = st.columns(3)
         view_key = f"l22_view_{chosen_session}"
         if view_key not in st.session_state:
-            st.session_state[view_key] = saved_views.get(stage_slot, "All L2.1 State Frames")
-        if vf1.button(f"All L2.1 State Frames ({len(stage_frames)})", key="l22_v_all", use_container_width=True,
-                      type="primary" if st.session_state[view_key] == "All L2.1 State Frames" else "secondary"):
-            st.session_state[view_key] = "All L2.1 State Frames"
-            save_curator_ui_state({"views": {stage_slot: "All L2.1 State Frames"}}, sessions_root)
+            saved_v = saved_views.get(stage_slot, "All L2 State Frames")
+            st.session_state[view_key] = "All L2 State Frames" if saved_v == "All L2.1 State Frames" else saved_v
+        if vf1.button(f"All L2 State Frames ({len(stage_frames)})", key="l22_v_all", use_container_width=True,
+                      type="primary" if st.session_state[view_key] == "All L2 State Frames" else "secondary"):
+            st.session_state[view_key] = "All L2 State Frames"
+            save_curator_ui_state({"views": {stage_slot: "All L2 State Frames"}}, sessions_root)
             st.rerun()
         if vf2.button(f"Final Keyframes ({n_final})", key="l22_v_fin", use_container_width=True,
                       type="primary" if st.session_state[view_key] == "Final Keyframes" else "secondary"):
@@ -581,7 +583,7 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         render_slideshow_button_and_player(
             ss_in_frames,
             ss_in_key,
-            title="Level 2.1 Input Slideshow (Mark State Frames)",
+            title="Level 2 Input Slideshow (Mark State Frames)",
             allow_select=True,
             selected_filenames=sel_l21_set,
             on_toggle=_toggle_l21,
@@ -593,7 +595,7 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         render_slideshow_button_and_player(
             ss_out_frames,
             ss_out_key,
-            title="Level 2.1 State Frames Slideshow",
+            title="Level 2 State Frames Slideshow",
             render_button=False,
         )
     else:
@@ -638,7 +640,7 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         render_slideshow_button_and_player(
             ss_in_frames,
             ss_in_key,
-            title="Level 2.2 Input Slideshow (Mark Final Keyframes)",
+            title="Level 3 Input Slideshow (Mark Final Keyframes)",
             allow_select=True,
             selected_filenames=sel_l22_set,
             on_toggle=_toggle_l22,
@@ -650,7 +652,7 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         render_slideshow_button_and_player(
             ss_out_frames,
             ss_out_key,
-            title="Level 2.2 Final Keyframes Slideshow",
+            title="Level 3 Final Keyframes Slideshow",
             render_button=False,
         )
 
