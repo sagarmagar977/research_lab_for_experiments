@@ -4,16 +4,68 @@ Supports 0.5, 1, 2, 3, and 4 FPS playback, Pause/Play, Prev/Next, Close (X),
 keyboard shortcuts (Space, Left/Right, S, Esc), and optional Mark/Select toggling.
 """
 
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
+import threading
 from typing import Callable, Dict, List, Optional, Set
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import streamlit as st
 import streamlit.components.v1 as components
 
-from modules.image_cache import get_cached_thumbnail_b64
-
 _COMPONENT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "slideshow_component")
 _slideshow_comp = components.declare_component("slideshow_player_comp", path=_COMPONENT_DIR)
+
+_VALID_EXTS = (".jpg", ".jpeg", ".png", ".bmp", ".webp")
+_MIME_MAP = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".bmp": "image/bmp",
+    ".webp": "image/webp",
+}
+
+
+@st.cache_resource
+def _get_slideshow_image_server_port() -> int:
+    """Start a lightweight loopback HTTP image server so slides don't re-send 100MB base64 over WebSocket."""
+    sessions_root = os.path.realpath("sessions")
+
+    class _FrameHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            parsed = urlparse(self.path)
+            if parsed.path != "/frame":
+                self.send_error(404)
+                return
+            qs = parse_qs(parsed.query)
+            rel_or_abs = unquote((qs.get("p") or [""])[0])
+            real_p = os.path.realpath(rel_or_abs)
+            if not (real_p.startswith(sessions_root + os.sep) and real_p.lower().endswith(_VALID_EXTS) and os.path.isfile(real_p)):
+                self.send_error(403)
+                return
+            try:
+                with open(real_p, "rb") as f:
+                    data = f.read()
+                ext = os.path.splitext(real_p)[1].lower()
+                self.send_response(200)
+                self.send_header("Content-Type", _MIME_MAP.get(ext, "image/jpeg"))
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "public, max-age=3600")
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                self.wfile.write(data)
+            except Exception:
+                self.send_error(500)
+
+        def log_message(self, format, *args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _FrameHandler)
+    server.daemon_threads = True
+    port = server.server_address[1]
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    return port
 
 
 def render_slideshow_button_and_player(
@@ -85,19 +137,15 @@ def render_slideshow_button_and_player(
             st.session_state[play_key] = False
             st.rerun()
 
+    port = _get_slideshow_image_server_port()
     slides = []
     for idx, item in enumerate(frame_items):
         path = item.get("img_path", "")
         if not path or not os.path.isfile(path):
             continue
-        b64 = get_cached_thumbnail_b64(path, max_dim=None)
-        if not b64:
-            continue
-        if not b64.startswith("data:"):
-            b64 = f"data:image/jpeg;base64,{b64}"
         fname = item.get("filename") or os.path.basename(path)
         slides.append({
-            "src": b64,
+            "src": f"http://127.0.0.1:{port}/frame?p={quote(path)}",
             "label": item.get("label") or fname,
             "filename": fname,
             "idx": idx + 1,

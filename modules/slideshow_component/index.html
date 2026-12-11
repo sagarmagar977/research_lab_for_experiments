@@ -118,23 +118,26 @@
   let intervalMs = 1000;
   let timer = null;
   let initialized = false;
-  let preloadedSrcKey = "";
+  const decodedWindow = new Map();
 
-  function preloadSlides(list) {
-    const key = list.length ? `${list.length}:${list[0].filename}:${list[list.length - 1].filename}` : "";
-    if (!key || key === preloadedSrcKey) return;
-    preloadedSrcKey = key;
-    let i = 0;
-    function pump() {
-      const end = Math.min(list.length, i + 8);
-      for (; i < end; i++) {
+  function preloadAround(centerIdx) {
+    if (!slides.length) return;
+    const keepKeys = new Set();
+    // Retain & decode a sliding window of [-5, +18] frames around current position
+    for (let offset = -5; offset <= 18; offset++) {
+      const idx = (centerIdx + offset + slides.length) % slides.length;
+      const src = slides[idx].src;
+      keepKeys.add(src);
+      if (!decodedWindow.has(src)) {
         const im = new Image();
-        im.src = list[i].src;
+        im.src = src;
         if (im.decode) im.decode().catch(() => {});
+        decodedWindow.set(src, im);
       }
-      if (i < list.length) setTimeout(pump, 16);
     }
-    pump();
+    for (const k of decodedWindow.keys()) {
+      if (!keepKeys.has(k)) decodedWindow.delete(k);
+    }
   }
 
   function sendToStreamlit(type, extra) {
@@ -168,6 +171,7 @@
       imgEl.src = s.src;
       imgEl.dataset.curIdx = String(cur);
     }
+    preloadAround(cur);
 
     document.getElementById('ss-caption').innerText =
       `Frame ${s.idx} / ${slides.length}  —  ${s.label}  |  ⏱ ${fmtTime(curSec)} / ${fmtTime(totSec)} (${fpsVal} FPS)`;
@@ -304,8 +308,6 @@
       playing = args.initial_playing !== undefined ? !!args.initial_playing : false;
       initialized = true;
     }
-
-    preloadSlides(slides);
 
     document.getElementById('ss-shortcuts').innerText = allowSelect
       ? "Shortcuts: Space = Play/Pause  |  ← / → = Prev / Next  |  S = Mark / Unmark  |  Esc = Close"
