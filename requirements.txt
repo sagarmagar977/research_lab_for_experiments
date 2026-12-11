@@ -9,3 +9,5 @@ opencv-python
 streamlit
 scikit-learn
 xgboost
+lightgbm
+torch
