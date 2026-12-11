@@ -51,14 +51,15 @@ Because the hierarchy is strictly nested (`L3 ⊆ L2 ⊆ L1`), **false negatives
 
 ---
 
-## 6. Supervised Learning + Human-in-the-Loop (HITL) Curation Workflow
+## 6. Supervised Learning + Human-in-the-Loop (HITL) Error-Mitigation Architecture
 
-The research methodology combines **supervised learning** with **Human-in-the-Loop (HITL) model-assisted dataset refinement** inside the custom Streamlit Research Lab:
+While recall-weighted optimization (`Section 4`) reduces cascading false negatives at inference time, a hierarchical pipeline can still accumulate domain drift or systematic misclassifications on unseen lecture styles. To counter **cascading error propagation** across the system lifecycle, the methodology pairs **supervised learning** with a **Human-in-the-Loop (HITL) feedback architecture** inside the custom Streamlit Research Lab:
 
-1. **Initial Supervised Training:** Train baseline models on manually curated sessions.
-2. **Model-Assisted Inference on New Sessions:** Run batch inference (e.g., `L1 Inference` saving directly into session folders) to generate candidate predictions.
-3. **Interactive HITL Correction:** Review predictions frame-by-frame using the Streamlit grid, `Slideshow` player (`Arrow` keys + `S` toggle), and `Session Fully Reviewed` gate to recover missed keyframes (false negatives) and remove noisy/duplicate predictions (false positives).
-4. **Retraining & Leakage Guardrail:** Corrected sessions expand the curated training pool for subsequent retraining. Held-out test folds in `StratifiedGroupKFold` remain strictly untouched by HITL feedback during evaluation to guarantee unbiased generalization metrics.
+1. **Initial Supervised Training:** Train baseline models on manually curated sessions (`L1`, `L2`, `L3`).
+2. **Model-Assisted Inference on New Video Sessions:** Run trained models on newly extracted frames (`L1 Inference`, and subsequently `L2`/`L3`) to generate draft predictions.
+3. **Interactive HITL Error Correction:** A human reviewer inspects the draft predictions directly in the Streamlit Research Lab (`Candidate Frame Selector`, `Level 2 State Selector`, `Level 3 Final Selector`, `Slideshow` player with `Arrow` / `S` shortcuts, and `Session Fully Reviewed` gate), recovering dropped keyframes (false negatives before they become irreversible) and pruning noisy/duplicate predictions (false positives).
+4. **Dataset Regeneration & Retraining:** Corrected sessions are exported back into the structured training pool (`Dataset Combiner`) to retrain and strengthen downstream models against hard edge cases.
+5. **Evaluation Leakage Guardrail:** Held-out test folds in `StratifiedGroupKFold` remain strictly untouched by HITL corrections during evaluation so reported metrics reflect true unseen generalization.
 
 ---
 
