@@ -20,7 +20,24 @@ Design, train, and evaluate a **3-level hierarchical content-aware frame selecti
 
 ---
 
-## 3. How the `L1 → L2 → L3` Architecture Solves Both Failure Modes
+## 3. Formal Definitions & Why "Content-Aware" Matters
+
+- **State Frame (`L2`):** A readable, settled, potentially useful educational visual state. It may contain only partial or intermediate information (e.g., an intermediate derivation step or partially completed code block).
+- **Final Keyframe (`L3`):** A State frame (`Final Keyframes ⊆ State Frames ⊆ L1 Candidates`) that preserves the educational information accumulated across its relevant preceding State frames. Crucially, a Final keyframe is **not** merely the last frame or the frame most visually similar to preceding frames—it must preserve distinct educational content, including earlier solution methods or derivations that are later erased, scrolled, or overwritten.
+- **Why "Content-Aware":** Generic keyframe pickers react to raw pixel or motion differences and cannot distinguish a mid-stroke/half-typed frame from a completed step. By combining structural, directional, quality, and containment features with supervised ensemble (`ExtraTrees`, `XGBoost`, `LightGBM`, etc.) and sequence (`GRU`, `BiGRU`, `LSTM`, `BiLSTM`) models across `Slides`, `Math`, and `Coding`, the pipeline targets meaningful educational milestones rather than raw pixel motion.
+
+---
+
+## 4. Cascading Error Propagation & Recall-Weighted Stage Design
+
+Because the hierarchy is strictly nested (`L3 ⊆ L2 ⊆ L1`), **false negatives compound downstream**:
+- Any true keyframe dropped at **L1** or **L2** causes **irreversible information loss**—**L3** can never recover a frame it never receives (**cascading error propagation**).
+- Therefore, **L1** and **L2** must prioritize **high recall** (recall-weighted optimization such as `F2-score` and recall-constrained threshold tuning) over raw accuracy or strict precision, while still maintaining sufficient precision so noisy/incomplete frames do not overwhelm **L3**.
+- **L3** then balances **Precision and Recall (`F1` / `F2` / `PR-AUC`)** on the clean **L2** state stream to eliminate redundancy while preserving cumulative knowledge.
+
+---
+
+## 5. How the `L1 → L2 → L3` Architecture Solves Both Failure Modes
 
 | Stage | Input → Output | Target Failure Mode Addressed | Core Responsibility |
 | :--- | :--- | :--- | :--- |
@@ -34,8 +51,20 @@ Design, train, and evaluate a **3-level hierarchical content-aware frame selecti
 
 ---
 
-## 4. Mapping Experiments & Evaluation to This Core Objective
+## 6. Supervised Learning + Human-in-the-Loop (HITL) Curation Workflow
+
+The research methodology combines **supervised learning** with **Human-in-the-Loop (HITL) model-assisted dataset refinement** inside the custom Streamlit Research Lab:
+
+1. **Initial Supervised Training:** Train baseline models on manually curated sessions.
+2. **Model-Assisted Inference on New Sessions:** Run batch inference (e.g., `L1 Inference` saving directly into session folders) to generate candidate predictions.
+3. **Interactive HITL Correction:** Review predictions frame-by-frame using the Streamlit grid, `Slideshow` player (`Arrow` keys + `S` toggle), and `Session Fully Reviewed` gate to recover missed keyframes (false negatives) and remove noisy/duplicate predictions (false positives).
+4. **Retraining & Leakage Guardrail:** Corrected sessions expand the curated training pool for subsequent retraining. Held-out test folds in `StratifiedGroupKFold` remain strictly untouched by HITL feedback during evaluation to guarantee unbiased generalization metrics.
+
+---
+
+## 7. Mapping Experiments & Evaluation to This Core Objective
 Every chapter, experiment, and metric in the thesis must directly measure how well the system mitigates both directions of information loss:
 - **Mitigating Content Loss (False Negatives):** Recall, F2-score (recall-weighted where missing a keyframe is costlier than an extra frame), missed-keyframe rate, and **end-to-end `L1 → L2 → L3` recall/error propagation**.
 - **Mitigating Noise & Redundancy (False Positives):** Precision, Specificity, F1-score, PR-AUC, ROC-AUC, and **frame-reduction / compression ratio** (`Raw → L1 → L2 → L3`).
 - **Generalization Without Leakage:** Session-level `StratifiedGroupKFold` (grouped by `session_id`, stratified by `domain`: `Slides`, `Math`, `Coding`) + domain-specific vs. combined evaluation + truncated-clip stress tests.
+
