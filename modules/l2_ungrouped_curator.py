@@ -22,12 +22,18 @@ from modules.l2.ungrouped_loader import list_l1_candidate_sessions, load_ungroup
 
 DOMAIN_TYPES = [
     "Slides",
-    "Slides with annotations",
-    "Coding demonstrations",
-    "Mathematics and handwritten mathematics",
-    "Handwritten notes",
-    "Motion graphics and animated instructional content",
+    "Math",
+    "Coding",
 ]
+
+
+def _normalize_domain_type(val: str) -> str:
+    low = str(val or "").strip().lower()
+    if "coding" in low:
+        return "Coding"
+    if "math" in low or "handwritten" in low:
+        return "Math"
+    return "Slides"
 
 UNGROUPED_GT_FILENAME = "l2_2_ungrouped_ground_truth.csv"
 UNGROUPED_META_FILENAME = "ungrouped_curation_meta.json"
@@ -384,8 +390,9 @@ def render_ungrouped_keyframe_curator(forced_stage: Optional[str] = None) -> Non
         return
 
     meta = load_ungrouped_curation_meta(session_path)
+    norm_dom = _normalize_domain_type(meta.get("domain_type", DOMAIN_TYPES[0]))
     with col_s2:
-        dom_idx = DOMAIN_TYPES.index(meta["domain_type"]) if meta["domain_type"] in DOMAIN_TYPES else 0
+        dom_idx = DOMAIN_TYPES.index(norm_dom)
         domain_type = st.selectbox("Domain Type", DOMAIN_TYPES, index=dom_idx, key=f"l2_ug_dom_{chosen_session}")
     with col_s3:
         is_fully_reviewed = st.checkbox(
