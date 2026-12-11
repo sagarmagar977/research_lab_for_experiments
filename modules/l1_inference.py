@@ -92,39 +92,22 @@ def render_l1_inference():
         except Exception:
             return filename
 
-    # --- Persistent Model Selection Helpers ---
+    # --- Persistent Model Selection Helpers (stored in .l2_ui_state.json so app.py never overwrites) ---
+    from modules.l2_ungrouped_curator import load_curator_ui_state, save_curator_ui_state
+
     def get_saved_l1_model():
-        settings_path = "user_settings.json"
-        if os.path.exists(settings_path):
-            try:
-                with open(settings_path, "r") as f:
-                    data = json.load(f)
-                    return data.get("last_used_l1_model")
-            except Exception:
-                pass
-        return None
+        return load_curator_ui_state("sessions").get("last_used_l1_model")
 
     def save_last_used_l1_model(model_filename):
-        settings_path = "user_settings.json"
-        data = {}
-        if os.path.exists(settings_path):
-            try:
-                with open(settings_path, "r") as f:
-                    data = json.load(f)
-            except Exception:
-                data = {}
-        if data.get("last_used_l1_model") != model_filename:
-            data["last_used_l1_model"] = model_filename
-            try:
-                with open(settings_path, "w") as f:
-                    json.dump(data, f, indent=4)
-            except Exception:
-                pass
+        if load_curator_ui_state("sessions").get("last_used_l1_model") != model_filename:
+            save_curator_ui_state({"last_used_l1_model": model_filename}, "sessions")
 
     saved_model = get_saved_l1_model()
     default_model_idx = 0
     if saved_model and saved_model in pkl_files:
         default_model_idx = pkl_files.index(saved_model)
+        if "selected_l1_model" not in st.session_state:
+            st.session_state["selected_l1_model"] = saved_model
 
     def on_model_selection_change():
         current_sel = st.session_state.get("selected_l1_model")
