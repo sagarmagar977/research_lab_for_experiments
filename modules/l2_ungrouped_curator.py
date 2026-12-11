@@ -77,15 +77,15 @@ def _get_image_b64(path: str, max_dim: Optional[int] = None) -> Optional[str]:
 
 
 def get_ungrouped_gt_csv_path(session_path: str) -> str:
-    l2_dir = os.path.join(session_path, "level2")
-    os.makedirs(l2_dir, exist_ok=True)
-    return os.path.join(l2_dir, UNGROUPED_GT_FILENAME)
+    ann_dir = os.path.join(session_path, "annotations")
+    os.makedirs(ann_dir, exist_ok=True)
+    return os.path.join(ann_dir, UNGROUPED_GT_FILENAME)
 
 
 def get_ungrouped_meta_path(session_path: str) -> str:
-    l2_dir = os.path.join(session_path, "level2")
-    os.makedirs(l2_dir, exist_ok=True)
-    return os.path.join(l2_dir, UNGROUPED_META_FILENAME)
+    ann_dir = os.path.join(session_path, "annotations")
+    os.makedirs(ann_dir, exist_ok=True)
+    return os.path.join(ann_dir, UNGROUPED_META_FILENAME)
 
 
 def load_ungrouped_curation_meta(session_path: str) -> Dict:
@@ -127,7 +127,7 @@ def load_ungrouped_ground_truth(session_path: str) -> Dict[str, Dict]:
     """
     csv_path = get_ungrouped_gt_csv_path(session_path)
     if not os.path.isfile(csv_path):
-        legacy_path = os.path.join(session_path, "level2", "l2_2_ground_truth.csv")
+        legacy_path = os.path.join(session_path, "legacy", "l2_2_ground_truth.csv")
         if not os.path.isfile(legacy_path):
             return {}
         csv_path = legacy_path
@@ -205,12 +205,11 @@ def save_ungrouped_ground_truth(
 
 def sync_keyframe_role_folders(session_path: str, frames: List[Dict], gt_map: Dict[str, Dict]) -> None:
     """
-    Sync `sessions/<session>/level2/final_keyframe/` and `state_keyframe/`
+    Sync `sessions/<session>/final_keyframe/` and `sessions/<session>/state_keyframe/`
     with the currently annotated `final` and `state` frames.
     """
-    l2_dir = os.path.join(session_path, "level2")
-    final_dir = os.path.join(l2_dir, "final_keyframe")
-    state_dir = os.path.join(l2_dir, "state_keyframe")
+    final_dir = os.path.join(session_path, "final_keyframe")
+    state_dir = os.path.join(session_path, "state_keyframe")
     os.makedirs(final_dir, exist_ok=True)
     os.makedirs(state_dir, exist_ok=True)
 
@@ -247,9 +246,8 @@ def reconcile_folders_and_gt(
     valid_l1 = {f["frame_filename"] for f in frames}
     gt_map = load_ungrouped_ground_truth(session_path)
 
-    l2_dir = os.path.join(session_path, "level2")
-    final_dir = os.path.join(l2_dir, "final_keyframe")
-    state_dir = os.path.join(l2_dir, "state_keyframe")
+    final_dir = os.path.join(session_path, "final_keyframe")
+    state_dir = os.path.join(session_path, "state_keyframe")
     folders_exist = os.path.isdir(final_dir) or os.path.isdir(state_dir)
 
     if not folders_exist:

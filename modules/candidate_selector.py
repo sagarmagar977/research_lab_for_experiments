@@ -63,7 +63,8 @@ def render_candidate_selector():
         if os.path.isdir(os.path.join(sessions_root, d)) and (
             os.path.exists(os.path.join(sessions_root, d, "v3_crops")) or 
             os.path.exists(os.path.join(sessions_root, d, "v4_crops")) or
-            os.path.exists(os.path.join(sessions_root, d, "v3_candidate_frames")) or
+            os.path.exists(os.path.join(sessions_root, d, "candidate_frames")) or
+        os.path.exists(os.path.join(sessions_root, d, "v3_candidate_frames")) or
             os.path.exists(os.path.join(sessions_root, d, "v4_candidate_frames"))
         )
     ], reverse=True)
@@ -148,7 +149,7 @@ def render_candidate_selector():
             st.rerun()
         
     crop_dir_name = "v3_crops" if selected_engine == "PP-OCRv3" else "v4_crops"
-    cand_dir_name = "v3_candidate_frames" if selected_engine == "PP-OCRv3" else "v4_candidate_frames"
+    cand_dir_name = "candidate_frames" if selected_engine == "PP-OCRv3" else "v4_candidate_frames"
     
     crop_dir = os.path.join(session_path, crop_dir_name)
     cand_dir = os.path.join(session_path, cand_dir_name)

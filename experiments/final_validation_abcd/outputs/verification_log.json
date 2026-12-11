@@ -1,0 +1,86 @@
+[
+  {
+    "fold": 0,
+    "cf_e0_states": 2516,
+    "cf_e2_states": 2653,
+    "cf_diff_frames_e0_vs_e2": 329,
+    "cf_diff_frames_e2_vs_gt": 1801,
+    "va_e0_states": 301,
+    "va_e2_states": 234,
+    "va_diff_frames_e0_vs_e2": 79,
+    "th_out_e0": 0.275,
+    "th_out_e2": 0.325
+  },
+  {
+    "fold": 1,
+    "cf_e0_states": 2430,
+    "cf_e2_states": 2376,
+    "cf_diff_frames_e0_vs_e2": 382,
+    "cf_diff_frames_e2_vs_gt": 1632,
+    "va_e0_states": 310,
+    "va_e2_states": 404,
+    "va_diff_frames_e0_vs_e2": 98,
+    "th_out_e0": 0.275,
+    "th_out_e2": 0.2
+  },
+  {
+    "fold": 2,
+    "cf_e0_states": 2500,
+    "cf_e2_states": 2405,
+    "cf_diff_frames_e0_vs_e2": 429,
+    "cf_diff_frames_e2_vs_gt": 1623,
+    "va_e0_states": 451,
+    "va_e2_states": 477,
+    "va_diff_frames_e0_vs_e2": 40,
+    "th_out_e0": 0.3,
+    "th_out_e2": 0.25
+  },
+  {
+    "fold": 3,
+    "cf_e0_states": 2515,
+    "cf_e2_states": 2279,
+    "cf_diff_frames_e0_vs_e2": 434,
+    "cf_diff_frames_e2_vs_gt": 1603,
+    "va_e0_states": 358,
+    "va_e2_states": 376,
+    "va_diff_frames_e0_vs_e2": 48,
+    "th_out_e0": 0.25,
+    "th_out_e2": 0.225
+  },
+  {
+    "fold": 4,
+    "cf_e0_states": 2352,
+    "cf_e2_states": 2325,
+    "cf_diff_frames_e0_vs_e2": 387,
+    "cf_diff_frames_e2_vs_gt": 1661,
+    "va_e0_states": 447,
+    "va_e2_states": 406,
+    "va_diff_frames_e0_vs_e2": 51,
+    "th_out_e0": 0.225,
+    "th_out_e2": 0.25
+  },
+  {
+    "fold": 5,
+    "cf_e0_states": 2207,
+    "cf_e2_states": 2320,
+    "cf_diff_frames_e0_vs_e2": 325,
+    "cf_diff_frames_e2_vs_gt": 1534,
+    "va_e0_states": 470,
+    "va_e2_states": 469,
+    "va_diff_frames_e0_vs_e2": 45,
+    "th_out_e0": 0.3,
+    "th_out_e2": 0.275
+  },
+  {
+    "fold": 6,
+    "cf_e0_states": 2358,
+    "cf_e2_states": 2373,
+    "cf_diff_frames_e0_vs_e2": 385,
+    "cf_diff_frames_e2_vs_gt": 1619,
+    "va_e0_states": 276,
+    "va_e2_states": 281,
+    "va_diff_frames_e0_vs_e2": 87,
+    "th_out_e0": 0.3,
+    "th_out_e2": 0.3
+  }
+]

@@ -78,6 +78,8 @@ def render_l2_grouping_lab():
         
         session_path = os.path.join(sessions_root, chosen_session)
         available_cands = []
+        if os.path.exists(os.path.join(session_path, "candidate_frames")):
+            available_cands.append("candidate_frames")
         if os.path.exists(os.path.join(session_path, "v3_candidate_frames")):
             available_cands.append("v3_candidate_frames")
         if os.path.exists(os.path.join(session_path, "v4_candidate_frames")):
@@ -127,7 +129,7 @@ def render_l2_grouping_lab():
             return
             
         session_path = os.path.join(sessions_root, selected_session_name)
-        upload_cand_dir = os.path.join(session_path, "v3_candidate_frames")
+        upload_cand_dir = os.path.join(session_path, "candidate_frames")
         os.makedirs(upload_cand_dir, exist_ok=True)
         
         uploaded_files = sorted(uploaded_files, key=lambda x: x.name)
@@ -159,7 +161,7 @@ def render_l2_grouping_lab():
             selected_session_name = sess_name_input.strip()
             
         session_path = os.path.join(sessions_root, selected_session_name)
-        local_cand_dir = os.path.join(session_path, "v3_candidate_frames")
+        local_cand_dir = os.path.join(session_path, "candidate_frames")
         os.makedirs(local_cand_dir, exist_ok=True)
         
         candidate_paths = []

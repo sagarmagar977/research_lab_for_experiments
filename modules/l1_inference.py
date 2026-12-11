@@ -225,7 +225,7 @@ def render_l1_inference():
 
     # Define target session structure (full frames only, no crop directories)
     target_session_dir = os.path.join("sessions", target_session_name)
-    cand_sub_name = "v3_candidate_frames" if target_engine == "PP-OCRv3" else "v4_candidate_frames"
+    cand_sub_name = "candidate_frames" if target_engine == "PP-OCRv3" else "v4_candidate_frames"
     
     target_cand_dir = os.path.join(target_session_dir, cand_sub_name)
     target_orig_dir = os.path.join(target_session_dir, "original_frames")

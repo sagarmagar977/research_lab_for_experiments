@@ -5,9 +5,9 @@ import datetime
 import pandas as pd
 
 def get_level2_dir(session_dir):
-    l2_dir = os.path.join(session_dir, "level2")
-    os.makedirs(l2_dir, exist_ok=True)
-    return l2_dir
+    leg_dir = os.path.join(session_dir, "legacy")
+    os.makedirs(leg_dir, exist_ok=True)
+    return leg_dir
 
 def load_ground_truth_dataset(session_dir):
     """

@@ -9,7 +9,7 @@ def resolve_candidate_image_dir(session_dir: str) -> str:
     Deterministically resolves candidate frames directory for a given session.
     Checks standard candidate subdirectories in order of priority.
     """
-    candidates = ["v3_candidate_frames", "v4_candidate_frames", "selected_frames"]
+    candidates = ["candidate_frames", "v3_candidate_frames", "v4_candidate_frames", "selected_frames"]
     for sub in candidates:
         p = os.path.join(session_dir, sub)
         if os.path.isdir(p):
@@ -36,13 +36,13 @@ def load_or_compute_quality_cache(
 ) -> Dict:
     """
     Loads or lazily computes session-level Laplacian variance and normalized quality scores.
-    Persists to sessions/<session>/level2/quality_cache.json.
+    Persists to sessions/<session>/annotations/quality_cache.json.
     
     Q(F) = q_min + (1 - q_min) * clip((L(F) - P5) / (P95 - P5 + epsilon), 0, 1)
     """
-    l2_dir = os.path.join(session_dir, "level2")
-    os.makedirs(l2_dir, exist_ok=True)
-    cache_path = os.path.join(l2_dir, "quality_cache.json")
+    ann_dir = os.path.join(session_path, "annotations")
+    os.makedirs(ann_dir, exist_ok=True)
+    cache_path = os.path.join(ann_dir, "quality_cache.json")
 
     if not force_recompute and os.path.exists(cache_path):
         try:

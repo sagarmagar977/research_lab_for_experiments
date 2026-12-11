@@ -957,7 +957,7 @@ def _render_supervised_group_gallery(
 @st.cache_data(show_spinner="Extracting causal & offline features + Frozen E1 baseline...")
 def _cached_session_bundle(session_name: str, part_label: str) -> Optional[Tuple[pd.DataFrame, np.ndarray, set, List[Dict]]]:
     session_path = os.path.join("sessions", session_name)
-    runs_file = os.path.join(session_path, "level2", "grouping_runs.json")
+    runs_file = os.path.join(session_path, "legacy", "grouping_runs.json")
     cached_data, cached_vit = load_cached_features(session_path)
     if cached_data is None or not os.path.exists(runs_file):
         return None
@@ -1025,7 +1025,7 @@ def render_l2_supervised_pilot_lab():
     st.markdown("#### 1. Select Input Session & Level 2.1 Partition")
     sessions_root = "sessions"
     all_raw_sessions = sorted([d for d in os.listdir(sessions_root) if os.path.isdir(os.path.join(sessions_root, d))])
-    valid_l2_sessions = [d for d in all_raw_sessions if os.path.exists(os.path.join(sessions_root, d, "level2", "grouping_runs.json"))]
+    valid_l2_sessions = [d for d in all_raw_sessions if os.path.exists(os.path.join(sessions_root, d, "legacy", "grouping_runs.json"))]
     if not valid_l2_sessions:
         st.warning("No sessions with completed Level 2 grouping (`grouping_runs.json`) found.")
         return
@@ -1038,7 +1038,7 @@ def render_l2_supervised_pilot_lab():
         chosen_session = st.selectbox("Select Video Session", prioritized, index=0, key="sup_pilot_session_pick")
 
     session_path = os.path.join(sessions_root, chosen_session)
-    l2_dir = os.path.join(session_path, "level2")
+    l2_dir = os.path.join(session_path, "legacy")
     cached_data, cached_vit = load_cached_features(session_path)
     runs_file = os.path.join(l2_dir, "grouping_runs.json")
 

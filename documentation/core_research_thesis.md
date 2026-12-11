@@ -41,9 +41,9 @@ Because the hierarchy is strictly nested (`L3 ⊆ L2 ⊆ L1`), **false negatives
 
 | Stage | Input → Output | Target Failure Mode Addressed | Core Responsibility |
 | :--- | :--- | :--- | :--- |
-| **Level 1 (L1)** | `original_frames/` → `v3_candidate_frames/` | **Redundancy (Over-Selection)** | Filters raw consecutive near-duplicates while preserving every genuine visual transition (high recall so no true state is lost early). |
-| **Level 2 (L2)** | `v3_candidate_frames/` → `level2/state_keyframe/` | **Noisy / Incomplete Frames (Over-Selection)** | Separates clean, settled, readable educational visual states from transient, half-written, or motion-occluded frames. |
-| **Level 3 (L3)** | `level2/state_keyframe/` → `level2/final_keyframe/` | **Cumulative Information Loss + Redundancy** | Selects non-redundant final keyframes from L2 states while **cumulatively preserving** distinct solution methods, derivation stages, and content that is later erased or replaced. |
+| **Level 1 (L1)** | `original_frames/` → `candidate_frames/` | **Redundancy (Over-Selection)** | Filters raw consecutive near-duplicates while preserving every genuine visual transition (high recall so no true state is lost early). |
+| **Level 2 (L2)** | `candidate_frames/` → `state_keyframe/` | **Noisy / Incomplete Frames (Over-Selection)** | Separates clean, settled, readable educational visual states from transient, half-written, or motion-occluded frames. |
+| **Level 3 (L3)** | `state_keyframe/` → `final_keyframe/` | **Cumulative Information Loss + Redundancy** | Selects non-redundant final keyframes from L2 states while **cumulatively preserving** distinct solution methods, derivation stages, and content that is later erased or replaced. |
 
 **Architectural Design Principles (Active System):**
 - **Crop-free & Grouping-independent:** Operates directly on chronological full-frame representations (`L1 → L2 → L3`) without brittle OCR bounding-box cropping or heuristic temporal clustering.

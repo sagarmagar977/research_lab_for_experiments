@@ -1,0 +1,178 @@
+{
+  "e4_total_sec": 1189.55,
+  "e2_highres_cache_total_mem_mb": 991.41,
+  "e2_highres_per_session": [
+    {
+      "session_id": "research_problem_vs_quesions",
+      "cache_hit": true,
+      "build_sec": 0.039350032806396484,
+      "mem_mb": 9.45,
+      "l2_feat_sec": 0.471,
+      "n_frames": 43
+    },
+    {
+      "session_id": "research_definition",
+      "cache_hit": true,
+      "build_sec": 0.0383148193359375,
+      "mem_mb": 8.35,
+      "l2_feat_sec": 0.417,
+      "n_frames": 38
+    },
+    {
+      "session_id": "primary_vs_seonday_data_in_research",
+      "cache_hit": true,
+      "build_sec": 0.05212283134460449,
+      "mem_mb": 10.99,
+      "l2_feat_sec": 0.56,
+      "n_frames": 50
+    },
+    {
+      "session_id": "research_report_type",
+      "cache_hit": true,
+      "build_sec": 0.0791926383972168,
+      "mem_mb": 16.04,
+      "l2_feat_sec": 0.831,
+      "n_frames": 73
+    },
+    {
+      "session_id": "research_type",
+      "cache_hit": true,
+      "build_sec": 0.11855244636535645,
+      "mem_mb": 17.36,
+      "l2_feat_sec": 1.058,
+      "n_frames": 79
+    },
+    {
+      "session_id": "math-derivation-using-limit",
+      "cache_hit": true,
+      "build_sec": 0.17690396308898926,
+      "mem_mb": 27.47,
+      "l2_feat_sec": 1.418,
+      "n_frames": 125
+    },
+    {
+      "session_id": "research_methodology",
+      "cache_hit": true,
+      "build_sec": 0.08700013160705566,
+      "mem_mb": 14.28,
+      "l2_feat_sec": 0.736,
+      "n_frames": 65
+    },
+    {
+      "session_id": "Math-cylinder_tank",
+      "cache_hit": true,
+      "build_sec": 0.20097088813781738,
+      "mem_mb": 34.72,
+      "l2_feat_sec": 1.839,
+      "n_frames": 158
+    },
+    {
+      "session_id": "python_oop",
+      "cache_hit": true,
+      "build_sec": 0.15104389190673828,
+      "mem_mb": 29.88,
+      "l2_feat_sec": 1.582,
+      "n_frames": 136
+    },
+    {
+      "session_id": "research_defense_questions",
+      "cache_hit": true,
+      "build_sec": 0.2489945888519287,
+      "mem_mb": 36.91,
+      "l2_feat_sec": 1.875,
+      "n_frames": 168
+    },
+    {
+      "session_id": "Java-basic-lesson",
+      "cache_hit": true,
+      "build_sec": 0.15475845336914062,
+      "mem_mb": 31.42,
+      "l2_feat_sec": 1.626,
+      "n_frames": 143
+    },
+    {
+      "session_id": "linear_algebra_session",
+      "cache_hit": true,
+      "build_sec": 0.2798023223876953,
+      "mem_mb": 52.95,
+      "l2_feat_sec": 2.796,
+      "n_frames": 241
+    },
+    {
+      "session_id": "CPP-class_objects_brocode",
+      "cache_hit": true,
+      "build_sec": 0.33937931060791016,
+      "mem_mb": 69.21,
+      "l2_feat_sec": 3.609,
+      "n_frames": 315
+    },
+    {
+      "session_id": "C-basic",
+      "cache_hit": true,
+      "build_sec": 0.24807953834533691,
+      "mem_mb": 48.12,
+      "l2_feat_sec": 2.68,
+      "n_frames": 219
+    },
+    {
+      "session_id": "Python-basic",
+      "cache_hit": true,
+      "build_sec": 0.3195374011993408,
+      "mem_mb": 73.39,
+      "l2_feat_sec": 3.989,
+      "n_frames": 334
+    },
+    {
+      "session_id": "js-basic",
+      "cache_hit": true,
+      "build_sec": 0.30028247833251953,
+      "mem_mb": 51.64,
+      "l2_feat_sec": 2.982,
+      "n_frames": 235
+    },
+    {
+      "session_id": "math-instantenous_rate_of_change",
+      "cache_hit": true,
+      "build_sec": 0.4517085552215576,
+      "mem_mb": 74.27,
+      "l2_feat_sec": 4.187,
+      "n_frames": 338
+    },
+    {
+      "session_id": "math_-_basic_of_fraction",
+      "cache_hit": true,
+      "build_sec": 0.4942793846130371,
+      "mem_mb": 82.18,
+      "l2_feat_sec": 4.764,
+      "n_frames": 374
+    },
+    {
+      "session_id": "CPP_constructors_destructors",
+      "cache_hit": true,
+      "build_sec": 0.4403853416442871,
+      "mem_mb": 86.13,
+      "l2_feat_sec": 4.829,
+      "n_frames": 392
+    },
+    {
+      "session_id": "math - fator of polynomials",
+      "cache_hit": true,
+      "build_sec": 0.6333463191986084,
+      "mem_mb": 105.69,
+      "l2_feat_sec": 5.598,
+      "n_frames": 481
+    },
+    {
+      "session_id": "simultenious-equation",
+      "cache_hit": true,
+      "build_sec": 0.6408658027648926,
+      "mem_mb": 110.96,
+      "l2_feat_sec": 5.853,
+      "n_frames": 505
+    }
+  ],
+  "random_seed": 42,
+  "outer_cv": "7-fold StratifiedGroupKFold",
+  "inner_th_cv": "3-fold GroupKFold",
+  "e4_crossfit_cv": "6-fold StratifiedGroupKFold strictly inside outer train sessions"
+}

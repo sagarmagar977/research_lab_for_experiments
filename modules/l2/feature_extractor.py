@@ -357,15 +357,15 @@ def compute_pairwise_transition_features(frame_a_data, frame_b_data, img_path_a,
 
 # --- Cache Serialization ---
 def get_session_level2_dir(session_dir):
-    l2_dir = os.path.join(session_dir, "level2")
-    os.makedirs(l2_dir, exist_ok=True)
-    return l2_dir
+    leg_dir = os.path.join(session_dir, "legacy")
+    os.makedirs(leg_dir, exist_ok=True)
+    return leg_dir
 
 def load_cached_features(session_dir):
     """Loads features_cache.json and vit_embeddings.npz if present."""
-    l2_dir = os.path.join(session_dir, "level2")
-    cache_path = os.path.join(l2_dir, "features_cache.json")
-    vit_path = os.path.join(l2_dir, "vit_embeddings.npz")
+    leg_dir = os.path.join(session_dir, "legacy")
+    cache_path = os.path.join(leg_dir, "features_cache.json")
+    vit_path = os.path.join(leg_dir, "vit_embeddings.npz")
     
     if not os.path.exists(cache_path):
         return None, None

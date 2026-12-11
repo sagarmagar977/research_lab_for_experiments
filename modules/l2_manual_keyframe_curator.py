@@ -27,10 +27,10 @@ def get_image_base64(path: str, max_dim: Optional[int] = None) -> Optional[str]:
     return b64
 
 def get_ground_truth_csv_path(session_path: str) -> str:
-    """Returns path to Level 2.2 ground truth CSV file."""
-    l2_dir = os.path.join(session_path, "level2")
-    os.makedirs(l2_dir, exist_ok=True)
-    return os.path.join(l2_dir, "l2_2_ground_truth.csv")
+    """Returns path to legacy Level 2.2 ground truth CSV file."""
+    leg_dir = os.path.join(session_path, "legacy")
+    os.makedirs(leg_dir, exist_ok=True)
+    return os.path.join(leg_dir, "l2_2_ground_truth.csv")
 
 def load_keyframe_ground_truth(session_path: str, partition_name: Optional[str] = None) -> Dict[str, Dict]:
     """
@@ -199,7 +199,7 @@ def render_manual_keyframe_curator():
     for d in sorted(os.listdir(sessions_root), reverse=True):
         full_d = os.path.join(sessions_root, d)
         if os.path.isdir(full_d):
-            runs_p = os.path.join(full_d, "level2", "grouping_runs.json")
+            runs_p = os.path.join(full_d, "legacy", "grouping_runs.json")
             if os.path.exists(runs_p):
                 valid_sessions.append(d)
 
@@ -215,7 +215,7 @@ def render_manual_keyframe_curator():
         chosen_session = st.selectbox("Select Session", valid_sessions, key="l2_2_curator_sess")
 
     session_path = os.path.join(sessions_root, chosen_session)
-    runs_file = os.path.join(session_path, "level2", "grouping_runs.json")
+    runs_file = os.path.join(session_path, "legacy", "grouping_runs.json")
 
     with open(runs_file, "r", encoding="utf-8") as f:
         run_data = json.load(f)
@@ -1141,14 +1141,14 @@ def render_keyframe_showcase_and_export(
         else:
             target_sessions = sorted(
                 p.name for p in sessions_root.iterdir()
-                if p.is_dir() and (p / "level2" / "l2_2_ground_truth.csv").exists()
+                if p.is_dir() and (p / "legacy" / "l2_2_ground_truth.csv").exists()
             )
 
         all_dfs = []
         with st.spinner(f"Extracting Level 2 features for {len(target_sessions)} session(s)..."):
             for sname in target_sessions:
                 sdir = sessions_root / sname
-                l2_dir = sdir / "level2"
+                l2_dir = sdir / "legacy"
                 gr_file = l2_dir / "grouping_runs.json"
                 gt_file = l2_dir / "l2_2_ground_truth.csv"
                 if not gr_file.exists() or not gt_file.exists():

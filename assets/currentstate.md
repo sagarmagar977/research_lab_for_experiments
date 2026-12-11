@@ -27,7 +27,7 @@ Viewed app.py:800-1599
 
 #### 3. Candidate Selector
 *   **Gallery Grid**: Displays paginated crop frame cards with HTML styled container frames (solid green borders, tinted overlays, and drop shadows for selected candidates).
-*   **Showcase Viewer**: Paginated view of current starred candidate frames (`v3_candidate_frames` and `v4_candidate_frames`).
+*   **Showcase Viewer**: Paginated view of current starred candidate frames (`candidate_frames` and `v4_candidate_frames`).
 *   **Lightbox Mode**: Early-return fullscreen image preview. Installs parent-frame keyboard listeners (`ArrowLeft`/`ArrowRight` for browsing, `S` to mark/unmark, `Escape` to close).
 
 ---

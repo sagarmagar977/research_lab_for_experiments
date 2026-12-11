@@ -53,7 +53,7 @@ def render_l2_keyframe_lab():
         return
 
     # Prioritize sessions with completed Level 2 runs
-    valid_l2_sessions = [d for d in all_raw_sessions if os.path.exists(os.path.join(sessions_root, d, "level2", "grouping_runs.json"))]
+    valid_l2_sessions = [d for d in all_raw_sessions if os.path.exists(os.path.join(sessions_root, d, "legacy", "grouping_runs.json"))]
     all_sessions = valid_l2_sessions + [d for d in all_raw_sessions if d not in valid_l2_sessions]
 
     col_s1, col_s2, col_s3 = st.columns([1.5, 1.5, 1])
@@ -63,7 +63,7 @@ def render_l2_keyframe_lab():
 
     session_path = os.path.join(sessions_root, chosen_session)
     print(f"[L2.2 DEBUG] Ingesting session: '{chosen_session}'", flush=True)
-    l2_dir = os.path.join(session_path, "level2")
+    l2_dir = os.path.join(session_path, "legacy")
     runs_file = os.path.join(l2_dir, "grouping_runs.json")
 
     # Verify features and Level 2.1 runs exist

@@ -49,7 +49,7 @@ def _load_cached_timestamps(session_dir: str) -> Dict[str, Tuple[Optional[float]
     Optionally read timestamps from `level2/features_cache.json` if it exists.
     Never reads `grouping_runs.json`.
     """
-    cache_path = os.path.join(session_dir, "level2", "features_cache.json")
+    cache_path = os.path.join(session_dir, "legacy", "features_cache.json")
     if not os.path.isfile(cache_path):
         return {}
     try:

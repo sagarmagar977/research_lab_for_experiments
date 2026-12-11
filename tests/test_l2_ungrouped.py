@@ -21,7 +21,7 @@ class TestUngroupedLevel2(unittest.TestCase):
 
         # Session A: no grouping_runs.json, timestamps in filenames
         self.sess_a = os.path.join(self.sessions_root, "session_a")
-        cand_a = os.path.join(self.sess_a, "v3_candidate_frames")
+        cand_a = os.path.join(self.sess_a, "candidate_frames")
         os.makedirs(cand_a, exist_ok=True)
         for fname in ["frame_03_t30.0s.jpg", "frame_01_t5.0s.jpg", "frame_02_t15.5s.jpg"]:
             with open(os.path.join(cand_a, fname), "wb") as f:
@@ -41,7 +41,7 @@ class TestUngroupedLevel2(unittest.TestCase):
     def test_runs_without_grouping_runs_json(self):
         sessions = list_l1_candidate_sessions(self.sessions_root)
         self.assertEqual(sessions, ["session_a", "session_b"])
-        self.assertFalse(os.path.exists(os.path.join(self.sess_a, "level2", "grouping_runs.json")))
+        self.assertFalse(os.path.exists(os.path.join(self.sess_a, "legacy", "grouping_runs.json")))
 
     def test_chronological_order_and_null_group_id(self):
         frames_a = load_ungrouped_candidate_frames(self.sess_a, session_id="session_a")

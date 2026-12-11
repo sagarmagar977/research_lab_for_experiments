@@ -781,6 +781,20 @@ except Exception:
 
 # Cropping detection engines removed from active startup workflow.
 
+# --- Top Mode Switcher (Research Lab <-> Live Inference) ---
+app_mode = st.radio(
+    "Workspace Mode",
+    ["🔬 Research Lab", "🎬 Live Inference"],
+    horizontal=True,
+    key="app_workspace_mode",
+    label_visibility="collapsed",
+)
+
+if app_mode == "🎬 Live Inference":
+    from modules.live_inference import render_live_inference
+    render_live_inference()
+    st.stop()
+
 # --- Main Workspace Header ---
 st.markdown("<h1 class='main-title'>MY RESEARCH LAB FOR EXPERIMENTS</h1>", unsafe_allow_html=True)
 st.markdown("<p class='subtitle'>Experimental test harness and batch session manager evaluating DBNet text-region classifiers for digital slides and blackboard frames.</p>", unsafe_allow_html=True)

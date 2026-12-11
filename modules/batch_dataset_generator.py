@@ -249,7 +249,7 @@ def render_batch_dataset_generator():
         
     session_path = os.path.join(sessions_root, selected_session)
     crop_subdir = "v3_crops" if crop_type == "PP-OCRv3 Crops" else "v4_crops"
-    cand_subdir = "v3_candidate_frames" if crop_type == "PP-OCRv3 Crops" else "v4_candidate_frames"
+    cand_subdir = "candidate_frames" if crop_type == "PP-OCRv3 Crops" else "v4_candidate_frames"
     
     crop_dir_path = os.path.join(session_path, crop_subdir)
     cand_dir_path = os.path.join(session_path, cand_subdir)
